@@ -1,0 +1,30 @@
+
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#8b72ff"/>
+      <stop offset="100%" stop-color="#3826a8"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="110" fill="#090d1b"/>
+  <rect x="48" y="48" width="416" height="416" rx="90" fill="url(#bg)"/>
+  <rect x="130" y="100" width="252" height="95" rx="22" fill="#ffffff" opacity=".16"/>
+  <text x="256" y="165" text-anchor="middle"
+        font-size="66" font-family="Arial" font-weight="bold" fill="#fff">∑</text>
+  <g fill="#fff">
+    <rect x="130" y="225" width="68" height="68" rx="16" opacity=".9"/>
+    <rect x="222" y="225" width="68" height="68" rx="16" opacity=".9"/>
+    <rect x="314" y="225" width="68" height="68" rx="16" opacity=".9"/>
+    <rect x="130" y="317" width="68" height="68" rx="16" opacity=".9"/>
+    <rect x="222" y="317" width="68" height="68" rx="16" opacity=".9"/>
+    <rect x="314" y="317" width="68" height="68" rx="16" opacity=".9"/>
+  </g>
+  <g fill="#4932bd" font-family="Arial" font-size="43" font-weight="bold" text-anchor="middle">
+    <text x="164" y="272">7</text>
+    <text x="256" y="272">8</text>
+    <text x="348" y="272">9</text>
+    <text x="164" y="364">4</text>
+    <text x="256" y="364">5</text>
+    <text x="348" y="364">=</text>
+  </g>
+</svg>
