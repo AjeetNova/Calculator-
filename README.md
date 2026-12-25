@@ -1,230 +1,67 @@
-
 <div align="center">
 
-<img src="https://img.shields.io/badge/NEXORA-CALC-8B5CF6?style=for-the-badge&logo=android&logoColor=white" />
+<h1>🧮 Calculate</h1>
 
-# ✨ NEXORA CALC
+<h3>A Simple & Modern Calculator</h3>
 
-### Advanced Scientific Calculator
+<p>
+  Fast • Clean • Easy to Use
+</p>
 
-**Calculate Smarter. Calculate Better.**
+<a href="https://github.com/ajeetnova/Calculator">
+  <img src="https://img.shields.io/badge/GitHub-Repository-181717?style=for-the-badge&logo=github" alt="GitHub Repository">
+</a>
 
-A Premium Android Scientific Calculator with powerful mathematical features, beautiful themes and a modern user experience.
-
-<br/>
-
-<img src="https://img.shields.io/github/stars/ajeetnova/nexora-calc-android?style=for-the-badge&color=yellow&label=STARS" />
-<img src="https://img.shields.io/github/forks/ajeetnova/nexora-calc-android?style=for-the-badge&color=blue&label=FORKS" />
-<img src="https://img.shields.io/github/downloads/ajeetnova/nexora-calc-android/total?style=for-the-badge&color=green&label=DOWNLOADS" />
-
-<img src="https://img.shields.io/badge/Platform-Android-brightgreen?style=flat-square" />
-<img src="https://img.shields.io/badge/Design-Premium-purple?style=flat-square" />
-<img src="https://img.shields.io/badge/Status-In%20Development-orange?style=flat-square" />
-
-<br/><br/>
+<a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript">
+  <img src="https://img.shields.io/badge/JavaScript-Powered-yellow?style=for-the-badge&logo=javascript" alt="JavaScript">
+</a>
 
 </div>
 
 ---
 
-## 📖 About NEXORA CALC
+## 📌 About
 
-NEXORA CALC is a modern and premium scientific calculator project designed to make mathematical calculations easier, faster and smarter.
+**Calculate** is a modern calculator project built using HTML, CSS and JavaScript.
 
-It combines a beautiful user interface with powerful mathematical operations and customizable themes.
+It provides a clean interface for everyday mathematical calculations, along with scientific functions and customizable colour themes.
 
-Our goal is to create a reliable and user-friendly Android calculator experience.
+## ✨ Features
 
----
+- 🧮 Basic Mathematical Calculations
+- 🔬 Scientific Calculator Functions
+- 📐 Trigonometric Functions
+- 📊 Percentage Calculations
+- 🕘 Calculation History
+- 📋 Copy Result
+- ⌨️ Keyboard Support
+- 🎨 Multiple Colour Themes
+- 📱 Responsive Design
 
-## 🚀 Features
+## 🎨 Available Themes
 
-<table>
-<tr>
-<td width="50%">
+| Theme | Colour |
+|---|---|
+| Midnight | Black & Purple |
+| Ocean | Navy & Blue |
+| Gold | Black & Gold |
+| Emerald | Dark Green |
+| Rose | Dark Pink |
 
-### 🧮 Basic Calculator
-- Addition
-- Subtraction
-- Multiplication
-- Division
-- Percentage
+## 🛠️ Technologies
 
-</td>
-<td width="50%">
-
-### 🔬 Scientific Calculator
-- Sin, Cos, Tan
-- Log & Ln
-- Square & Square Root
-- Power & Exponent
-- Factorial
-
-</td>
-</tr>
-<tr>
-<td width="50%">
-
-### 🎨 Premium Themes
-- Midnight
-- Ocean
-- Gold
-- Emerald
-- Rose
-
-</td>
-<td width="50%">
-
-### ⚡ Smart Tools
-- Calculation History
-- Copy Result
-- Keyboard Support
-- Brackets Support
-- Error Handling
-
-</td>
-</tr>
-</table>
-
----
-
-## 🎨 5 Premium Themes
-
-<div align="center">
-
-| Theme | Colour Combination |
-|:---:|:---|
-| 🌌 Midnight | Black + Purple |
-| 🌊 Ocean | Navy + Blue |
-| 🏆 Gold | Black + Gold |
-| 🌿 Emerald | Dark Green |
-| 🌸 Rose | Dark Pink |
-
+<div align="left">
+<img src="https://img.shields.io/badge/HTML5-E34F26?style=flat-square&logo=html5&logoColor=white">
+<img src="https://img.shields.io/badge/CSS3-1572B6?style=flat-square&logo=css3&logoColor=white">
+<img src="https://img.shields.io/badge/JavaScript-F7DF1E?style=flat-square&logo=javascript&logoColor=black">
 </div>
-
----
-
-## 📱 App Preview
-
-<div align="center">
-
-**Calculator – Premium Interface**
-
-<!-- Add your actual screenshot here -->
-
-<img src="assets/preview.png" width="280" alt="NEXORA CALC Preview" />
-
-*App screenshots will be updated as development progresses.*
-
-</div>
-
----
-
-## 📥 Download Calculator 
-
-<div align="center">
-
-### Get the Latest Android APK
-
-[![Download APK](https://img.shields.io/badge/Download-Android%20APK-16A34A?style=for-the-badge&logo=android&logoColor=white)](../../releases/latest)
-
-**APK Status:** Coming Soon
-
-</div>
-
----
-
-## 📊 Project Statistics
-
-<div align="center">
-
-![Stars](https://img.shields.io/github/stars/ajeetnova/nexora-calc-android?style=social)
-![Forks](https://img.shields.io/github/forks/ajeetnova/nexora-calc-android?style=social)
-![Watchers](https://img.shields.io/github/watchers/ajeetnova/nexora-calc-android?style=social)
-
-![Downloads](https://img.shields.io/github/downloads/ajeetnova/nexora-calc-android/total?color=brightgreen&label=Total%20APK%20Downloads)
-
-</div>
-
----
-
-## 🛠️ Technology Stack
-
-| Technology | Purpose |
-|:---|:---|
-| HTML5 | Application Structure |
-| CSS3 | Premium UI Design |
-| JavaScript | Calculation Engine |
-| Android WebView | Android Integration |
-| Android SDK | Android Development |
-| Gradle | APK Build System |
-| GitHub Actions | Cloud APK Build |
-
----
 
 ## 📂 Project Structure
 
 ```text
-nexora-calc-android/
+Calculator/
 │
-├── app/
-│   └── src/
-│       └── main/
-│           ├── assets/
-│           │   ├── index.html
-│           │   ├── style.css
-│           │   └── script.js
-│           │
-│           ├── java/
-│           └── AndroidManifest.xml
-│
-├── .github/
-│   └── workflows/
-│
+├── index.html
+├── style.css
+├── script.js
 └── README.md
-```
-
----
-
-## 🔮 Future Improvements
-
-- [ ] Android APK Release
-- [ ] Custom App Icon
-- [ ] Premium Splash Screen
-- [ ] Offline Support
-- [ ] Improved Calculation History
-- [ ] More Scientific Functions
-- [ ] Better Animations
-- [ ] Tablet Optimization
-
----
-
-## 👨‍💻 Developer
-
-<div align="center">
-
-### Ajeet Vishwakarma
-
-**Student | Web Developer | AI Enthusiast**
-
-Interested in Mathematics, Web Development and Artificial Intelligence.
-
-[![GitHub](https://img.shields.io/badge/GitHub-ajeetnova-181717?style=for-the-badge&logo=github)](https://github.com/ajeetnova)
-
-</div>
-
----
-
-<div align="center">
-
-### ✨ Calculator 
-
-**Calculate Smarter. Calculate Better.**
-
-Made with ❤️ by Ajeet Vishwakarma
-
-⭐ If you like this project, consider giving it a Star!
-
-© 2026 NEXORA CALC
-
-</div>
