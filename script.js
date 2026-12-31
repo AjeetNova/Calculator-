@@ -1,25 +1,30 @@
 /* ==========================================================================
-   Calculate — Smart Scientific Calculator
+   Calculate v2.1 — Smart Scientific Calculator
    Zero eval() / zero Function() — pure recursive-descent expression engine
+   Event delegation + non-blocking startup for instant responsiveness
    ========================================================================== */
 
 (() => {
   "use strict";
 
+  const APP_VERSION = "2.1.0";
+  const LIVE_URL = "https://ajeetnova.github.io/Calculator-/";
   const $ = id => document.getElementById(id);
 
   /* ------------------------------------------------------------------------
-     Storage Helpers & Constants
+     Storage Keys & Defaults
      ------------------------------------------------------------------------ */
   const KEYS = {
     history: "calculate-history",
     settings: "calculate-settings",
     theme: "calculate-theme",
     memory: "calculate-memory",
-    lastAnswer: "calculate-last-answer"
+    lastAnswer: "calculate-last-answer",
+    lastExpr: "calculate-last-expr"
   };
 
   const VALID_THEMES = ["midnight", "ocean", "gold", "emerald", "rose"];
+  const VALID_SIZES = ["compact", "normal", "large"];
 
   const THEME_META_COLORS = {
     midnight: { dark: "#09090f", light: "#f3f1fa" },
@@ -31,10 +36,18 @@
 
   const DEFAULT_SETTINGS = {
     sound: false,
+    vibrate: false,
     precision: 8,
     light: false,
     angleMode: "DEG",
-    scientific: true
+    scientific: true,
+    separator: false,
+    numFormat: "std",
+    keypadSize: "normal",
+    autoCopy: false,
+    saveHistory: true,
+    restoreExpr: false,
+    wakeLock: false
   };
 
   const store = {
@@ -50,30 +63,38 @@
       try {
         localStorage.setItem(key, JSON.stringify(value));
       } catch {
-        /* Storage may be restricted or full */
+        /* Storage may be unavailable or full */
       }
     },
     remove(key) {
       try {
         localStorage.removeItem(key);
       } catch {
-        /* Ignore storage errors */
+        /* Ignore */
       }
     }
   };
 
   /* ------------------------------------------------------------------------
-     Application State
+     State Initialization
      ------------------------------------------------------------------------ */
-  const savedSettings = store.get(KEYS.settings, {});
+  const saved = store.get(KEYS.settings, {});
   let settings = {
-    sound: Boolean(savedSettings.sound),
-    precision: [4, 6, 8, 10, 12].includes(Number(savedSettings.precision))
-      ? Number(savedSettings.precision)
+    sound: Boolean(saved.sound),
+    vibrate: Boolean(saved.vibrate),
+    precision: [4, 6, 8, 10, 12].includes(Number(saved.precision))
+      ? Number(saved.precision)
       : DEFAULT_SETTINGS.precision,
-    light: Boolean(savedSettings.light),
-    angleMode: savedSettings.angleMode === "RAD" ? "RAD" : "DEG",
-    scientific: savedSettings.scientific !== false
+    light: Boolean(saved.light),
+    angleMode: saved.angleMode === "RAD" ? "RAD" : "DEG",
+    scientific: saved.scientific !== false,
+    separator: Boolean(saved.separator),
+    numFormat: saved.numFormat === "sci" ? "sci" : "std",
+    keypadSize: VALID_SIZES.includes(saved.keypadSize) ? saved.keypadSize : "normal",
+    autoCopy: Boolean(saved.autoCopy),
+    saveHistory: saved.saveHistory !== false,
+    restoreExpr: Boolean(saved.restoreExpr),
+    wakeLock: Boolean(saved.wakeLock)
   };
 
   let currentTheme = VALID_THEMES.includes(store.get(KEYS.theme, "midnight"))
@@ -98,16 +119,29 @@
   let currentResult = lastAnswer;
   let lastUnitValue = null;
   let lastFractionDecimal = null;
+  let lastPctValue = null;
+  let pctMode = "of";
+  let secondMode = false;
+  let historyQuery = "";
   let installPrompt = null;
+  let swRegistration = null;
+  let wakeLockSentinel = null;
   let audioCtx = null;
   let toastTimer = null;
   let justCalculated = false;
-  let activeTab = "history";
 
   /* ------------------------------------------------------------------------
-     Formatting Helpers
+     Number Formatting (Precision, Scientific Notation, Thousands Separator)
      ------------------------------------------------------------------------ */
-  function formatNumber(value, precision = settings.precision) {
+  function addThousandsCommas(str) {
+    if (!settings.separator) return str;
+    const match = str.match(/^(-?\d+)(\.\d+)?(e[+-]?\d+)?$/i);
+    if (!match) return str;
+    const intPart = match[1].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    return intPart + (match[2] || "") + (match[3] || "");
+  }
+
+  function formatNumber(value, precision = settings.precision, options = {}) {
     if (!Number.isFinite(value)) {
       throw new Error("Result is out of range");
     }
@@ -115,28 +149,33 @@
       return "0";
     }
 
+    const useFormat = options.forceStd ? "std" : settings.numFormat;
     const abs = Math.abs(value);
     const digits = Math.max(0, Math.min(12, Number(precision) || 8));
 
-    // Use scientific notation for extremely small or large magnitudes
-    if (abs >= 1e15 || abs < 1e-6) {
+    let out;
+    if (useFormat === "sci" || abs >= 1e15 || abs < 1e-6) {
       const expDigits = Math.min(digits, 8);
-      return value
+      out = value
         .toExponential(expDigits)
         .replace(/(\.\d*?[1-9])0+e/, "$1e")
         .replace(/\.0+e/, "e");
+    } else {
+      const cleaned = Number(value.toPrecision(12));
+      out = cleaned.toFixed(digits).replace(/\.?0+$/, "") || "0";
     }
 
-    // Remove IEEE 754 binary floating-point artifacts (e.g. 0.1 + 0.2)
-    const cleaned = Number(value.toPrecision(12));
-    const fixed = cleaned.toFixed(digits);
-    return fixed.replace(/\.?0+$/, "") || "0";
+    return options.noCommas ? out : addThousandsCommas(out);
+  }
+
+  function sanitizeForInsert(num) {
+    if (!Number.isFinite(num)) return "0";
+    const formatted = formatNumber(num, Math.max(settings.precision, 10), { noCommas: true, forceStd: true });
+    return num < 0 ? `(${formatted})` : formatted;
   }
 
   function formatExpressionForDisplay(raw) {
-    return raw
-      .replace(/\*/g, "×")
-      .replace(/\//g, "÷");
+    return raw.replace(/\*/g, "×").replace(/\//g, "÷");
   }
 
   function formatRelativeTime(timestamp) {
@@ -160,26 +199,32 @@
     }
   }
 
-  function sanitizeForInsert(num) {
-    if (!Number.isFinite(num)) return "0";
-    const formatted = formatNumber(num, Math.max(settings.precision, 10));
-    return num < 0 ? `(${formatted})` : formatted;
-  }
-
   /* ------------------------------------------------------------------------
-     Safe Mathematical Expression Parser (No eval / No Function)
-     Supports: + - * / ^ ! % ( ), unary +/-, implicit multiplication,
-     pi, e, ans, sin, cos, tan, log, ln, sqrt, abs, DEG/RAD
+     Safe Recursive-Descent Expression Parser (Zero eval / Zero Function)
+     Supports: sin, cos, tan, asin, acos, atan, log, ln, exp, sqrt, cbrt,
+     abs, floor, ceil, pi, e, ans, !, %, ^, implicit mult, DEG/RAD
      ------------------------------------------------------------------------ */
+  const CONSTANTS = new Set(["pi", "e", "ans"]);
+  const FUNCTION_NAMES = new Set([
+    "sin", "cos", "tan",
+    "asin", "acos", "atan",
+    "log", "ln", "exp",
+    "sqrt", "cbrt", "abs",
+    "floor", "ceil"
+  ]);
+
   function normalizeExpression(source) {
     return source
       .replace(/\s+/g, "")
+      .replace(/,/g, "")
       .replace(/[×·]/g, "*")
       .replace(/÷/g, "/")
       .replace(/[−–—]/g, "-")
       .replace(/π/g, "pi")
       .replace(/√/g, "sqrt")
-      .replace(/²/g, "^2");
+      .replace(/∛/g, "cbrt")
+      .replace(/²/g, "^2")
+      .replace(/³/g, "^3");
   }
 
   function tokenizeExpression(text) {
@@ -188,40 +233,24 @@
       throw new Error("Invalid character in expression");
     }
 
-    const CONSTANTS = new Set(["pi", "e", "ans"]);
-    const FUNCTIONS = new Set(["sin", "cos", "tan", "log", "ln", "sqrt", "abs"]);
-
     const isValueToken = t => {
       if (!t) return false;
       const lower = t.toLowerCase();
-      return (
-        /^(?:\d|\.)/.test(t) ||
-        t === ")" ||
-        t === "!" ||
-        t === "%" ||
-        CONSTANTS.has(lower)
-      );
+      return /^(?:\d|\.)/.test(t) || t === ")" || t === "!" || t === "%" || CONSTANTS.has(lower);
     };
 
     const isStartToken = t => {
       if (!t) return false;
       const lower = t.toLowerCase();
-      return (
-        t === "(" ||
-        /^(?:\d|\.)/.test(t) ||
-        CONSTANTS.has(lower) ||
-        FUNCTIONS.has(lower)
-      );
+      return t === "(" || /^(?:\d|\.)/.test(t) || CONSTANTS.has(lower) || FUNCTION_NAMES.has(lower);
     };
 
-    // Validate identifiers and insert implicit multiplication tokens
     const tokens = [];
     for (let i = 0; i < raw.length; i++) {
       const tok = raw[i];
       if (/^[a-zA-Z]+$/.test(tok)) {
         const lower = tok.toLowerCase();
-        if (!CONSTANTS.has(lower) && !FUNCTIONS.has(lower)) {
-          // Handle concatenated constants like "pie" -> wait, don't guess unknown words
+        if (!CONSTANTS.has(lower) && !FUNCTION_NAMES.has(lower)) {
           throw new Error(`Unknown function "${tok}"`);
         }
       }
@@ -229,24 +258,16 @@
       if (tokens.length > 0) {
         const prev = tokens[tokens.length - 1];
         const prevLower = prev.toLowerCase();
-        const currLower = tok.toLowerCase();
-
-        // Don't insert * between two raw adjacent numbers (would be weird),
-        // but DO insert * in cases like 2pi, 2(3), (2)(3), 2sin(30), pi(2), 3!2, 50%2, sin(30)cos(60)
         const bothNumbers = /^(?:\d|\.)/.test(prev) && /^(?:\d|\.)/.test(tok);
-        const isFunctionFollowedByParen = FUNCTIONS.has(prevLower) && tok === "(";
+        const fnParen = FUNCTION_NAMES.has(prevLower) && tok === "(";
 
-        if (!bothNumbers && !isFunctionFollowedByParen && isValueToken(prev) && isStartToken(tok)) {
-          tokens.push("*");
-        }
-        // Reject bare malformed decimal like "1.2.3"
         if (bothNumbers) {
           throw new Error("Invalid number format");
         }
-        // Reject bare constant immediately followed by nothing ambiguous
-        void currLower;
+        if (!fnParen && isValueToken(prev) && isStartToken(tok)) {
+          tokens.push("*");
+        }
       }
-
       tokens.push(tok);
     }
 
@@ -270,34 +291,35 @@
   }
 
   function evaluateExpression(source, angleMode = settings.angleMode) {
-    if (typeof source !== "string") {
-      throw new Error("Enter a valid expression");
-    }
+    if (typeof source !== "string") throw new Error("Enter a valid expression");
     const text = normalizeExpression(source);
-    if (!text) {
-      throw new Error("Enter an expression");
-    }
-    if (text.length > 260) {
-      throw new Error("Expression is too long");
-    }
+    if (!text) throw new Error("Enter an expression");
+    if (text.length > 260) throw new Error("Expression is too long");
 
     const tokens = tokenizeExpression(text);
     let pos = 0;
-
     const peek = () => tokens[pos];
     const take = () => tokens[pos++];
-    const factor = angleMode === "DEG" ? Math.PI / 180 : 1;
+
+    const toRad = angleMode === "DEG" ? Math.PI / 180 : 1;
+    const fromRad = angleMode === "DEG" ? 180 / Math.PI : 1;
 
     const FUNCTIONS = {
-      sin: x => snapZero(Math.sin(x * factor)),
-      cos: x => snapZero(Math.cos(x * factor)),
+      sin: x => snapZero(Math.sin(x * toRad)),
+      cos: x => snapZero(Math.cos(x * toRad)),
       tan: x => {
-        const c = Math.cos(x * factor);
-        if (Math.abs(c) < 1e-12) {
-          throw new Error("Undefined tangent");
-        }
-        return snapZero(Math.tan(x * factor));
+        if (Math.abs(Math.cos(x * toRad)) < 1e-12) throw new Error("Undefined tangent");
+        return snapZero(Math.tan(x * toRad));
       },
+      asin: x => {
+        if (x < -1 || x > 1) throw new Error("asin requires input from −1 to 1");
+        return snapZero(Math.asin(x) * fromRad);
+      },
+      acos: x => {
+        if (x < -1 || x > 1) throw new Error("acos requires input from −1 to 1");
+        return snapZero(Math.acos(x) * fromRad);
+      },
+      atan: x => snapZero(Math.atan(x) * fromRad),
       log: x => {
         if (x <= 0) throw new Error("Log requires a positive number");
         return Math.log10(x);
@@ -306,46 +328,37 @@
         if (x <= 0) throw new Error("Ln requires a positive number");
         return Math.log(x);
       },
+      exp: x => {
+        const res = Math.exp(x);
+        if (!Number.isFinite(res)) throw new Error("Result is out of range");
+        return res;
+      },
       sqrt: x => {
         if (x < 0) throw new Error("Cannot take √ of a negative number");
         return Math.sqrt(x);
       },
-      abs: x => Math.abs(x)
+      cbrt: x => snapZero(Math.cbrt(x)),
+      abs: x => Math.abs(x),
+      floor: x => Math.floor(x),
+      ceil: x => Math.ceil(x)
     };
-
-    // Grammar (high to low precedence):
-    // primary -> number | constant | func '(' expr ')' | '(' expr ')'
-    // postfix -> primary ('!' | '%')*
-    // power   -> postfix ('^' unary)?       (right-associative; -2^2 = -(2^2), 2^-3 = 2^(-3))
-    // unary   -> ('+' | '-') unary | power
-    // expr    -> binary precedence climbing (+, - = 1; *, / = 2)
 
     function parsePrimary() {
       const token = take();
-      if (token === undefined) {
-        throw new Error("Incomplete expression");
-      }
+      if (token === undefined) throw new Error("Incomplete expression");
 
       if (token === "(") {
-        if (peek() === ")") {
-          throw new Error("Empty brackets");
-        }
+        if (peek() === ")") throw new Error("Empty brackets");
         const value = parseBinary(1);
-        if (take() !== ")") {
-          throw new Error("Missing closing bracket");
-        }
+        if (take() !== ")") throw new Error("Missing closing bracket");
         return value;
       }
 
-      if (token === ")") {
-        throw new Error("Unexpected closing bracket");
-      }
+      if (token === ")") throw new Error("Unexpected closing bracket");
 
       if (/^(?:\d|\.)/.test(token)) {
         const value = Number(token);
-        if (!Number.isFinite(value)) {
-          throw new Error("Invalid number");
-        }
+        if (!Number.isFinite(value)) throw new Error("Invalid number");
         return value;
       }
 
@@ -356,20 +369,11 @@
         if (name === "ans") return lastAnswer;
 
         const fn = FUNCTIONS[name];
-        if (!fn) {
-          throw new Error(`Unknown function "${token}"`);
-        }
-
-        if (take() !== "(") {
-          throw new Error(`Add brackets after ${name}`);
-        }
-        if (peek() === ")") {
-          throw new Error(`Enter a value for ${name}()`);
-        }
+        if (!fn) throw new Error(`Unknown function "${token}"`);
+        if (take() !== "(") throw new Error(`Add brackets after ${name}`);
+        if (peek() === ")") throw new Error(`Enter a value for ${name}()`);
         const arg = parseBinary(1);
-        if (take() !== ")") {
-          throw new Error("Missing closing bracket");
-        }
+        if (take() !== ")") throw new Error("Missing closing bracket");
         return fn(arg);
       }
 
@@ -381,25 +385,19 @@
       while (peek() === "!" || peek() === "%") {
         const op = take();
         value = op === "!" ? factorial(value) : value / 100;
-        if (!Number.isFinite(value)) {
-          throw new Error("Result is out of range");
-        }
+        if (!Number.isFinite(value)) throw new Error("Result is out of range");
       }
       return value;
     }
 
     function parsePower() {
-      let base = parsePostfix();
+      const base = parsePostfix();
       if (peek() === "^") {
         take();
-        const exponent = parseUnary();
-        const out = Math.pow(base, exponent);
-        if (Number.isNaN(out)) {
-          throw new Error("Invalid power operation");
-        }
-        if (!Number.isFinite(out)) {
-          throw new Error("Result is out of range");
-        }
+        const exp = parseUnary();
+        const out = Math.pow(base, exp);
+        if (Number.isNaN(out)) throw new Error("Invalid power operation");
+        if (!Number.isFinite(out)) throw new Error("Result is out of range");
         return out;
       }
       return base;
@@ -425,7 +423,6 @@
         const op = peek();
         const prec = PRECEDENCE[op];
         if (!prec || prec < minPrec) break;
-
         take();
         const right = parseBinary(prec + 1);
 
@@ -436,30 +433,21 @@
           if (right === 0) throw new Error("Cannot divide by zero");
           left /= right;
         }
-
-        if (!Number.isFinite(left)) {
-          throw new Error("Result is out of range");
-        }
+        if (!Number.isFinite(left)) throw new Error("Result is out of range");
       }
       return left;
     }
 
     const result = parseBinary(1);
     if (pos !== tokens.length) {
-      const leftover = tokens[pos];
-      if (leftover === ")") {
-        throw new Error("Unexpected closing bracket");
-      }
-      throw new Error("Check your expression syntax");
+      throw new Error(tokens[pos] === ")" ? "Unexpected closing bracket" : "Check your expression syntax");
     }
-    if (!Number.isFinite(result)) {
-      throw new Error("Result is out of range");
-    }
+    if (!Number.isFinite(result)) throw new Error("Result is out of range");
     return snapZero(result);
   }
 
   /* ------------------------------------------------------------------------
-     Feedback: Status Line, Toast & Audio
+     Feedback: Status, Toast, Sound & Haptics
      ------------------------------------------------------------------------ */
   function setStatus(message, isError = false) {
     const el = $("status");
@@ -477,20 +465,27 @@
     }, 2200);
   }
 
+  function triggerHaptic(ms = 10) {
+    if (!settings.vibrate || typeof navigator.vibrate !== "function") return;
+    try {
+      navigator.vibrate(ms);
+    } catch {
+      /* Ignore */
+    }
+  }
+
   function playTone(kind = "key") {
+    triggerHaptic(kind === "equals" ? 18 : 10);
     if (!settings.sound) return;
     try {
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (!Ctx) return;
       if (!audioCtx) audioCtx = new Ctx();
-      if (audioCtx.state === "suspended") {
-        audioCtx.resume().catch(() => {});
-      }
+      if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
 
       const now = audioCtx.currentTime;
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
-
       const presets = {
         key:    { freq: 540, dur: 0.028, vol: 0.03, type: "sine" },
         op:     { freq: 660, dur: 0.032, vol: 0.03, type: "triangle" },
@@ -504,18 +499,60 @@
       osc.frequency.setValueAtTime(p.freq, now);
       gain.gain.setValueAtTime(p.vol, now);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + p.dur);
-
       osc.connect(gain);
       gain.connect(audioCtx.destination);
       osc.start(now);
       osc.stop(now + p.dur + 0.005);
     } catch {
-      /* Audio playback is optional */
+      /* Audio optional */
+    }
+  }
+
+  async function copyText(text, label = "Copied") {
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(`${label}: ${text}`);
+      return true;
+    } catch {
+      const temp = document.createElement("textarea");
+      temp.value = text;
+      temp.style.position = "fixed";
+      temp.style.opacity = "0";
+      document.body.append(temp);
+      temp.select();
+      let ok = false;
+      try {
+        ok = document.execCommand("copy");
+      } catch {
+        ok = false;
+      }
+      temp.remove();
+      showToast(ok ? `${label}: ${text}` : "Copy unavailable in this browser");
+      return ok;
     }
   }
 
   /* ------------------------------------------------------------------------
-     Calculator Display, Preview & Memory Indicators
+     2nd Mode Toggle (Inverse Scientific Functions)
+     ------------------------------------------------------------------------ */
+  function applySecondMode() {
+    $("secondBtn").classList.toggle("active", secondMode);
+    $("secondBtn").setAttribute("aria-pressed", String(secondMode));
+    $("secondIndicator").hidden = !secondMode;
+
+    document.querySelectorAll("#scientificKeys [data-alt-insert]").forEach(btn => {
+      if (secondMode) {
+        btn.textContent = btn.dataset.altLabel;
+        btn.dataset.insert = btn.dataset.altInsert;
+      } else {
+        btn.textContent = btn.dataset.primaryLabel;
+        btn.dataset.insert = btn.dataset.primaryInsert;
+      }
+    });
+  }
+
+  /* ------------------------------------------------------------------------
+     Display, Preview, Memory & Indicators
      ------------------------------------------------------------------------ */
   function updateIndicators() {
     $("angleBtn").textContent = settings.angleMode;
@@ -524,11 +561,17 @@
       `Angle unit: ${settings.angleMode === "DEG" ? "Degrees" : "Radians"}`
     );
     $("angleIndicator").textContent = settings.angleMode;
+    $("formatIndicator").hidden = settings.numFormat !== "sci";
 
     $("degSettingBtn").classList.toggle("active", settings.angleMode === "DEG");
     $("degSettingBtn").setAttribute("aria-pressed", String(settings.angleMode === "DEG"));
     $("radSettingBtn").classList.toggle("active", settings.angleMode === "RAD");
     $("radSettingBtn").setAttribute("aria-pressed", String(settings.angleMode === "RAD"));
+
+    $("fmtStdBtn").classList.toggle("active", settings.numFormat === "std");
+    $("fmtStdBtn").setAttribute("aria-pressed", String(settings.numFormat === "std"));
+    $("fmtSciBtn").classList.toggle("active", settings.numFormat === "sci");
+    $("fmtSciBtn").setAttribute("aria-pressed", String(settings.numFormat === "sci"));
 
     const memEl = $("memoryIndicator");
     if (memory !== 0) {
@@ -551,13 +594,18 @@
     }
   }
 
+  function persistLastExpr() {
+    if (settings.restoreExpr) {
+      store.set(KEYS.lastExpr, $("expression").value);
+    }
+  }
+
   function updatePreview() {
     const source = $("expression").value;
+    persistLastExpr();
     const previewEl = $("preview");
     const labelEl = $("previewLabel");
-    const resultEl = $("result");
-
-    resultEl.classList.remove("is-error");
+    $("result").classList.remove("is-error");
 
     if (!source.trim()) {
       previewEl.textContent = "";
@@ -568,8 +616,7 @@
 
     try {
       const val = evaluateExpression(source);
-      const formatted = formatNumber(val);
-      previewEl.textContent = `= ${formatted}`;
+      previewEl.textContent = `= ${formatNumber(val)}`;
       previewEl.classList.remove("is-error");
       labelEl.textContent = "PREVIEW";
       currentResult = val;
@@ -591,16 +638,8 @@
     }
   }
 
-  function showResultError(message) {
-    const resultEl = $("result");
-    resultEl.classList.add("is-error");
-    resultEl.textContent = message;
-  }
-
   function performCalculation() {
-    const input = $("expression");
-    const source = input.value.trim();
-
+    const source = $("expression").value.trim();
     if (!source) {
       setStatus("Enter a calculation first.");
       return;
@@ -618,37 +657,45 @@
       $("preview").textContent = formatExpressionForDisplay(source);
       $("preview").classList.remove("is-error");
 
-      // Avoid duplicating identical consecutive top entry
-      const top = history[0];
-      if (!top || top.expression !== source || top.result !== formatted || top.angleMode !== settings.angleMode) {
-        history.unshift({
-          expression: source,
-          result: formatted,
-          numericResult: value,
-          angleMode: settings.angleMode,
-          timestamp: Date.now()
-        });
-        history = history.slice(0, 100);
-        saveHistory();
+      if (settings.saveHistory) {
+        const top = history[0];
+        if (!top || top.expression !== source || top.numericResult !== value || top.angleMode !== settings.angleMode) {
+          history.unshift({
+            expression: source,
+            result: formatted,
+            numericResult: value,
+            angleMode: settings.angleMode,
+            timestamp: Date.now()
+          });
+          history = history.slice(0, 150);
+          saveHistory();
+        }
       }
 
       justCalculated = true;
       updateIndicators();
+      updateStorageSummary();
       setStatus("");
       playTone("equals");
+
+      if (settings.autoCopy) {
+        copyText(formatted, "Auto-copied");
+      }
     } catch (err) {
-      showResultError(err.message);
+      const resultEl = $("result");
+      resultEl.classList.add("is-error");
+      resultEl.textContent = err.message;
       setStatus(err.message, true);
       playTone("error");
     }
   }
 
   /* ------------------------------------------------------------------------
-     Editing Helpers (Insert, Delete, Smart Sign Toggle)
+     Expression Editing & Smart Sign Toggle
      ------------------------------------------------------------------------ */
   function insertAtCursor(text, replaceIfJustCalculated = false) {
     const input = $("expression");
-    const isOperator = /^[+\-*/^×÷−!%]$/.test(text) || text === "^2";
+    const isOperator = /^[+\-*/^×÷−!%]$/.test(text) || /^\^[23]$/.test(text) || text === "^(-1)";
 
     if (justCalculated && !isOperator && replaceIfJustCalculated) {
       input.value = "";
@@ -665,11 +712,7 @@
     if (document.activeElement === input || !window.matchMedia("(pointer: coarse)").matches) {
       input.focus({ preventScroll: true });
     }
-    try {
-      input.setSelectionRange(caret, caret);
-    } catch {
-      /* Safe fallback on older browsers */
-    }
+    try { input.setSelectionRange(caret, caret); } catch {}
     updatePreview();
   }
 
@@ -694,20 +737,15 @@
     const value = input.value;
 
     if (!value.trim()) {
-      if (justCalculated && lastAnswer !== 0) {
-        const negated = -lastAnswer;
-        input.value = formatNumber(negated);
-        justCalculated = false;
-        updatePreview();
-      } else {
-        input.value = "−";
-        updatePreview();
-      }
+      input.value = justCalculated && lastAnswer !== 0
+        ? formatNumber(-lastAnswer, Math.max(settings.precision, 10), { noCommas: true, forceStd: true })
+        : "−";
+      justCalculated = false;
+      updatePreview();
       return;
     }
 
     justCalculated = false;
-    // Pattern 1: trailing "(-number)" or "(−number)" -> "number"
     let updated = value.replace(/\([−-](\d*\.?\d+(?:e[+-]?\d+)?|π|e|Ans)\)$/i, "$1");
     if (updated !== value) {
       input.value = updated;
@@ -715,30 +753,24 @@
       return;
     }
 
-    // Pattern 2: entire expression is a single negative number "-5" -> "5"
     if (/^[−-](\d*\.?\d+(?:e[+-]?\d+)?|π|e|Ans)$/i.test(value.trim())) {
       input.value = value.trim().slice(1);
       updatePreview();
       return;
     }
-
-    // Pattern 3: entire expression is a single positive number "5" -> "-5"
     if (/^(\d*\.?\d+(?:e[+-]?\d+)?|π|e|Ans)$/i.test(value.trim())) {
       input.value = "−" + value.trim();
       updatePreview();
       return;
     }
 
-    // Pattern 4: ends with "+5" -> "−5" or "−5" -> "+5"
     const opMatch = value.match(/^(.*?)([+−-])(\d*\.?\d+(?:e[+-]?\d+)?|π|e|Ans)$/i);
     if (opMatch && opMatch[1].length > 0 && !/[(*÷×^+-−]$/.test(opMatch[1])) {
-      const flipped = opMatch[2] === "+" ? "−" : "+";
-      input.value = opMatch[1] + flipped + opMatch[3];
+      input.value = opMatch[1] + (opMatch[2] === "+" ? "−" : "+") + opMatch[3];
       updatePreview();
       return;
     }
 
-    // Pattern 5: trailing number or constant after ×, ÷, ^, ( -> wrap in (−...)
     const tailMatch = value.match(/^(.*?)(\d*\.?\d+(?:e[+-]?\d+)?|π|e|Ans)$/i);
     if (tailMatch) {
       input.value = tailMatch[1] + "(−" + tailMatch[2] + ")";
@@ -746,20 +778,19 @@
       return;
     }
 
-    // Pattern 6: ends with "−(" wrap/unwrap
     if (/^[−-]\((.+)\)$/.test(value)) {
       input.value = value.slice(2, -1);
       updatePreview();
       return;
     }
 
-    // Fallback: wrap full expression in negation
     input.value = `−(${value})`;
     updatePreview();
   }
 
   function clearAll() {
     $("expression").value = "";
+    store.remove(KEYS.lastExpr);
     $("result").textContent = "0";
     $("result").classList.remove("is-error");
     $("preview").textContent = "";
@@ -772,20 +803,8 @@
   }
 
   /* ------------------------------------------------------------------------
-     Memory Operations (MC, MR, M+, M−, Ans)
+     Memory Functions
      ------------------------------------------------------------------------ */
-  function getMemoryOperand() {
-    const expr = $("expression").value.trim();
-    if (expr) {
-      try {
-        return evaluateExpression(expr);
-      } catch {
-        return null;
-      }
-    }
-    return Number.isFinite(currentResult) ? currentResult : 0;
-  }
-
   function handleMemory(action) {
     if (action === "mc") {
       memory = 0;
@@ -796,14 +815,12 @@
       playTone("clear");
       return;
     }
-
     if (action === "mr") {
       insertAtCursor(sanitizeForInsert(memory), true);
       setStatus(`Recalled ${formatNumber(memory)} from memory.`);
       playTone("key");
       return;
     }
-
     if (action === "ans") {
       insertAtCursor(sanitizeForInsert(lastAnswer), true);
       setStatus(`Inserted Ans (${formatNumber(lastAnswer)}).`);
@@ -811,53 +828,54 @@
       return;
     }
 
-    const operand = getMemoryOperand();
-    if (operand === null || !Number.isFinite(operand)) {
-      setStatus("Fix the expression before updating memory.", true);
-      playTone("error");
-      return;
+    const expr = $("expression").value.trim();
+    let operand = Number.isFinite(currentResult) ? currentResult : 0;
+    if (expr) {
+      try {
+        operand = evaluateExpression(expr);
+      } catch {
+        setStatus("Fix the expression before updating memory.", true);
+        playTone("error");
+        return;
+      }
     }
 
-    if (action === "mplus") {
-      memory += operand;
-      setStatus(`Added ${formatNumber(operand)} to memory (M = ${formatNumber(memory)}).`);
-      showToast(`M = ${formatNumber(memory)}`);
-    } else if (action === "mminus") {
-      memory -= operand;
-      setStatus(`Subtracted ${formatNumber(operand)} from memory (M = ${formatNumber(memory)}).`);
-      showToast(`M = ${formatNumber(memory)}`);
-    }
-
+    memory = action === "mplus" ? memory + operand : memory - operand;
     if (Math.abs(memory) < 1e-15) memory = 0;
     store.set(KEYS.memory, memory);
     updateIndicators();
+    showToast(`M = ${formatNumber(memory)}`);
+    setStatus(`${action === "mplus" ? "Added to" : "Subtracted from"} memory (M = ${formatNumber(memory)}).`);
     playTone("op");
   }
 
   /* ------------------------------------------------------------------------
-     Calculation History
+     History (Search, Export .txt, Reuse, Delete, Clear)
      ------------------------------------------------------------------------ */
   function saveHistory() {
     store.set(KEYS.history, history);
     renderHistory();
+    updateStorageSummary();
   }
 
   function updateHistoryBadges() {
     const count = history.length;
     const badge = $("historyBadge");
-    const mobileBadge = $("mobileHistoryBadge");
+    const mobBadge = $("mobileHistoryBadge");
     if (count > 0) {
       const label = count > 99 ? "99+" : String(count);
       badge.textContent = label;
-      mobileBadge.textContent = label;
+      mobBadge.textContent = label;
       badge.hidden = false;
-      mobileBadge.hidden = false;
+      mobBadge.hidden = false;
     } else {
       badge.hidden = true;
-      mobileBadge.hidden = true;
+      mobBadge.hidden = true;
     }
     $("historyClearBtn").disabled = count === 0;
+    $("historyExportBtn").disabled = count === 0;
     $("historyClearBtn").style.opacity = count === 0 ? "0.45" : "1";
+    $("historyExportBtn").style.opacity = count === 0 ? "0.45" : "1";
   }
 
   function renderHistory() {
@@ -865,37 +883,32 @@
     list.textContent = "";
     updateHistoryBadges();
 
-    if (!history.length) {
+    const q = historyQuery.trim().toLowerCase();
+    const filtered = q
+      ? history
+          .map((item, idx) => ({ item, idx }))
+          .filter(({ item }) =>
+            item.expression.toLowerCase().includes(q) ||
+            String(item.result).toLowerCase().includes(q)
+          )
+      : history.map((item, idx) => ({ item, idx }));
+
+    if (!filtered.length) {
       const empty = document.createElement("div");
       empty.className = "history-empty";
-
-      const svgNS = "http://www.w3.org/2000/svg";
-      const svg = document.createElementNS(svgNS, "svg");
-      svg.setAttribute("viewBox", "0 0 24 24");
-      svg.setAttribute("fill", "none");
-      svg.setAttribute("stroke", "currentColor");
-      svg.setAttribute("stroke-width", "1.8");
-      svg.setAttribute("stroke-linecap", "round");
-      svg.setAttribute("stroke-linejoin", "round");
-      svg.setAttribute("aria-hidden", "true");
-      const circle = document.createElementNS(svgNS, "circle");
-      circle.setAttribute("cx", "12");
-      circle.setAttribute("cy", "12");
-      circle.setAttribute("r", "9");
-      const path = document.createElementNS(svgNS, "path");
-      path.setAttribute("d", "M12 7v5l3 2");
-      svg.append(circle, path);
-
       const title = document.createElement("strong");
-      title.textContent = "No calculations yet";
+      title.textContent = q ? "No matching entries" : "No calculations yet";
       const desc = document.createElement("p");
-      desc.textContent = "Your completed expressions are saved here automatically.";
-      empty.append(svg, title, desc);
+      desc.textContent = q
+        ? "Try a different number or function name."
+        : "Your completed expressions are saved here automatically.";
+      empty.append(title, desc);
       list.append(empty);
       return;
     }
 
-    history.forEach((item, index) => {
+    const frag = document.createDocumentFragment();
+    filtered.forEach(({ item, idx }) => {
       const row = document.createElement("div");
       row.className = "history-item";
 
@@ -910,15 +923,11 @@
 
       const res = document.createElement("span");
       res.className = "history-res";
-      const displayVal = Number.isFinite(item.numericResult)
-        ? formatNumber(item.numericResult)
-        : item.result;
-      res.textContent = `= ${displayVal}`;
+      res.textContent = `= ${Number.isFinite(item.numericResult) ? formatNumber(item.numericResult) : item.result}`;
 
       const time = document.createElement("span");
       time.className = "history-time";
-      const modeLabel = item.angleMode ? `${item.angleMode} · ` : "";
-      time.textContent = `${modeLabel}${formatRelativeTime(item.timestamp)}`;
+      time.textContent = `${item.angleMode ? `${item.angleMode} · ` : ""}${formatRelativeTime(item.timestamp)}`;
 
       body.append(expr, res, time);
       body.addEventListener("click", () => {
@@ -937,7 +946,6 @@
       useAns.type = "button";
       useAns.className = "hist-btn";
       useAns.title = "Insert result into calculator";
-      useAns.setAttribute("aria-label", "Insert result into calculator");
       useAns.textContent = "Ans";
       useAns.addEventListener("click", () => {
         const val = Number.isFinite(item.numericResult) ? item.numericResult : Number(item.result);
@@ -949,122 +957,50 @@
       const del = document.createElement("button");
       del.type = "button";
       del.className = "hist-btn delete";
-      del.title = "Delete this entry";
+      del.title = "Delete entry";
       del.setAttribute("aria-label", "Delete history entry");
       del.textContent = "✕";
       del.addEventListener("click", () => {
-        history.splice(index, 1);
+        history.splice(idx, 1);
         saveHistory();
-        setStatus("History entry deleted.");
       });
 
       actions.append(useAns, del);
       row.append(body, actions);
-      list.append(row);
+      frag.append(row);
     });
+    list.append(frag);
   }
 
-  /* ------------------------------------------------------------------------
-     Mode, Tabs & Mobile View Switching
-     ------------------------------------------------------------------------ */
-  function applyCalcMode() {
-    const sci = settings.scientific;
-    $("scientificKeys").hidden = !sci;
-    $("sciModeBtn").classList.toggle("active", sci);
-    $("sciModeBtn").setAttribute("aria-pressed", String(sci));
-    $("stdModeBtn").classList.toggle("active", !sci);
-    $("stdModeBtn").setAttribute("aria-pressed", String(!sci));
-    document.querySelector(".memory-bar").classList.toggle("show-brackets", !sci);
-  }
-
-  function switchSideTab(tabName) {
-    activeTab = tabName;
-    document.querySelectorAll(".side-tab").forEach(btn => {
-      const isMatch = btn.dataset.tab === tabName;
-      btn.classList.toggle("active", isMatch);
-      btn.setAttribute("aria-selected", String(isMatch));
-    });
-    document.querySelectorAll(".side-panel").forEach(panel => {
-      const isMatch = panel.dataset.panel === tabName;
-      panel.hidden = !isMatch;
-      panel.classList.toggle("active", isMatch);
-    });
-  }
-
-  function switchView(viewName) {
-    const workspace = document.querySelector(".workspace");
-    workspace.dataset.activeView = viewName;
-
-    document.querySelectorAll(".mobile-tab").forEach(btn => {
-      const isMatch = btn.dataset.view === viewName;
-      btn.classList.toggle("active", isMatch);
-      btn.setAttribute("aria-pressed", String(isMatch));
-    });
-
-    if (viewName !== "calculator") {
-      switchSideTab(viewName);
+  function exportHistory() {
+    if (!history.length) {
+      showToast("No history to export");
+      return;
     }
+    const lines = [
+      `Calculate v${APP_VERSION} — Calculation History`,
+      `Exported: ${new Date().toLocaleString()}`,
+      "----------------------------------------",
+      ...history.map(item => {
+        const ts = item.timestamp ? new Date(item.timestamp).toLocaleString() : "";
+        const ans = Number.isFinite(item.numericResult) ? formatNumber(item.numericResult) : item.result;
+        return `[${ts}] (${item.angleMode || "DEG"}) ${item.expression} = ${ans}`;
+      })
+    ];
+    const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "calculate-history.txt";
+    document.body.append(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    showToast("History exported (.txt)");
   }
 
   /* ------------------------------------------------------------------------
-     Themes, Appearance & Settings Drawer
-     ------------------------------------------------------------------------ */
-  function updateThemeMeta() {
-    const meta = $("themeColorMeta");
-    if (!meta) return;
-    const palette = THEME_META_COLORS[currentTheme] || THEME_META_COLORS.midnight;
-    meta.setAttribute("content", settings.light ? palette.light : palette.dark);
-  }
-
-  function applyTheme(theme) {
-    if (!VALID_THEMES.includes(theme)) theme = "midnight";
-    currentTheme = theme;
-    document.body.dataset.theme = theme;
-    store.set(KEYS.theme, theme);
-
-    document.querySelectorAll("button[data-theme]").forEach(btn => {
-      const active = btn.dataset.theme === theme;
-      btn.classList.toggle("active", active);
-      btn.setAttribute("aria-pressed", String(active));
-    });
-
-    updateThemeMeta();
-  }
-
-  function applyAppearance() {
-    const light = Boolean(settings.light);
-    document.body.classList.toggle("light", light);
-    $("appearanceBtn").setAttribute("aria-label", light ? "Switch to dark mode" : "Switch to light mode");
-    $("appearanceBtn").setAttribute("title", light ? "Switch to dark mode" : "Switch to light mode");
-
-    $("darkModeBtn").classList.toggle("active", !light);
-    $("darkModeBtn").setAttribute("aria-pressed", String(!light));
-    $("lightModeBtn").classList.toggle("active", light);
-    $("lightModeBtn").setAttribute("aria-pressed", String(light));
-
-    updateThemeMeta();
-  }
-
-  function saveSettings() {
-    store.set(KEYS.settings, settings);
-  }
-
-  function openSettings() {
-    $("settingsBackdrop").hidden = false;
-    $("settingsDrawer").hidden = false;
-    $("settingsBtn").setAttribute("aria-expanded", "true");
-    $("closeSettingsBtn").focus();
-  }
-
-  function closeSettings() {
-    $("settingsBackdrop").hidden = true;
-    $("settingsDrawer").hidden = true;
-    $("settingsBtn").setAttribute("aria-expanded", "false");
-    $("settingsBtn").focus();
-  }
-
-  /* ------------------------------------------------------------------------
-     Unit Converter (Exact NIST Conversion Factors)
+     Unit Converter (7 Offline-Accurate Categories)
      ------------------------------------------------------------------------ */
   const UNIT_DEFS = {
     length: {
@@ -1087,7 +1023,46 @@
       Celsius:    { symbol: "°C" },
       Fahrenheit: { symbol: "°F" },
       Kelvin:     { symbol: "K" }
+    },
+    area: {
+      "Square Meter":      { factor: 1,           symbol: "m²" },
+      "Square Kilometer":  { factor: 1e6,         symbol: "km²" },
+      "Square Centimeter": { factor: 0.0001,      symbol: "cm²" },
+      "Square Foot":       { factor: 0.09290304,  symbol: "ft²" },
+      "Square Inch":       { factor: 0.00064516,  symbol: "in²" },
+      Acre:                { factor: 4046.8564224, symbol: "ac" },
+      Hectare:             { factor: 10000,       symbol: "ha" }
+    },
+    data: {
+      Byte:     { factor: 1,         symbol: "B" },
+      Kilobyte: { factor: 1024,      symbol: "KB" },
+      Megabyte: { factor: 1048576,   symbol: "MB" },
+      Gigabyte: { factor: 1073741824, symbol: "GB" },
+      Terabyte: { factor: 1099511627776, symbol: "TB" }
+    },
+    speed: {
+      "Meters/sec": { factor: 1,          symbol: "m/s" },
+      "Km/hour":    { factor: 1 / 3.6,    symbol: "km/h" },
+      "Miles/hour": { factor: 0.44704,    symbol: "mph" },
+      Knot:         { factor: 0.514444,   symbol: "kn" }
+    },
+    time: {
+      Second: { factor: 1,      symbol: "s" },
+      Minute: { factor: 60,     symbol: "min" },
+      Hour:   { factor: 3600,   symbol: "h" },
+      Day:    { factor: 86400,  symbol: "d" },
+      Week:   { factor: 604800, symbol: "wk" }
     }
+  };
+
+  const DEFAULT_PAIRS = {
+    length: ["Kilometer", "Meter"],
+    weight: ["Kilogram", "Pound"],
+    temperature: ["Celsius", "Fahrenheit"],
+    area: ["Square Meter", "Square Foot"],
+    data: ["Gigabyte", "Megabyte"],
+    speed: ["Km/hour", "Miles/hour"],
+    time: ["Hour", "Minute"]
   };
 
   function fillUnitOptions(category) {
@@ -1103,30 +1078,22 @@
       toSel.add(new Option(`${name} (${sym})`, name));
     });
 
-    if (category === "length") {
-      fromSel.value = "Kilometer";
-      toSel.value = "Meter";
-    } else if (category === "weight") {
-      fromSel.value = "Kilogram";
-      toSel.value = "Pound";
-    } else {
-      fromSel.value = "Celsius";
-      toSel.value = "Fahrenheit";
-    }
+    const pair = DEFAULT_PAIRS[category] || [names[0], names[1] || names[0]];
+    fromSel.value = pair[0];
+    toSel.value = pair[1];
   }
 
   function convertTemperature(value, from, to) {
-    let celsius = value;
-    if (from === "Fahrenheit") celsius = (value - 32) * (5 / 9);
-    else if (from === "Kelvin") celsius = value - 273.15;
+    let c = value;
+    if (from === "Fahrenheit") c = (value - 32) * (5 / 9);
+    else if (from === "Kelvin") c = value - 273.15;
 
-    if (celsius < -273.15 - 1e-9) {
+    if (c < -273.15 - 1e-9) {
       throw new Error("Temperature cannot be below absolute zero (−273.15 °C / 0 K)");
     }
-
-    if (to === "Celsius") return celsius;
-    if (to === "Fahrenheit") return celsius * (9 / 5) + 32;
-    return celsius + 273.15;
+    if (to === "Celsius") return c;
+    if (to === "Fahrenheit") return c * (9 / 5) + 32;
+    return c + 273.15;
   }
 
   function runUnitConversion() {
@@ -1163,13 +1130,11 @@
         converted = convertTemperature(value, from, to);
         formulaEl.textContent = `${formatNumber(value)} ${UNIT_DEFS.temperature[from].symbol} = ${formatNumber(converted)} ${UNIT_DEFS.temperature[to].symbol}`;
       } else {
-        const fromDef = UNIT_DEFS[type][from];
-        const toDef = UNIT_DEFS[type][to];
-        converted = (value * fromDef.factor) / toDef.factor;
-        const unitRatio = fromDef.factor / toDef.factor;
-        formulaEl.textContent = `1 ${fromDef.symbol} = ${formatNumber(unitRatio)} ${toDef.symbol}`;
+        const fDef = UNIT_DEFS[type][from];
+        const tDef = UNIT_DEFS[type][to];
+        converted = (value * fDef.factor) / tDef.factor;
+        formulaEl.textContent = `1 ${fDef.symbol} = ${formatNumber(fDef.factor / tDef.factor)} ${tDef.symbol}`;
       }
-
       lastUnitValue = converted;
       resultEl.classList.remove("is-error");
       resultEl.textContent = `${formatNumber(converted)} ${UNIT_DEFS[type][to].symbol}`;
@@ -1184,15 +1149,15 @@
   }
 
   /* ------------------------------------------------------------------------
-     Fraction Calculator (Auto-simplify with GCD, Mixed + Decimal Output)
+     Fraction Calculator
      ------------------------------------------------------------------------ */
   function gcd(a, b) {
     a = Math.abs(a);
     b = Math.abs(b);
     while (b !== 0) {
-      const temp = b;
+      const t = b;
       b = a % b;
-      a = temp;
+      a = t;
     }
     return a || 1;
   }
@@ -1209,7 +1174,7 @@
       return;
     }
 
-    const createStack = (n, d) => {
+    const makeStack = (n, d) => {
       const wrap = document.createElement("span");
       wrap.className = "frac-display";
       const top = document.createElement("span");
@@ -1224,32 +1189,20 @@
 
     const absN = Math.abs(num);
     if (absN > den) {
-      const sign = num < 0 ? "−" : "";
-      const wholePart = Math.floor(absN / den);
-      const rem = absN % den;
-
       const whole = document.createElement("span");
       whole.className = "frac-whole";
-      whole.textContent = `${sign}${wholePart}`;
-
+      whole.textContent = `${num < 0 ? "−" : ""}${Math.floor(absN / den)}`;
       const eq = document.createElement("span");
       eq.style.color = "var(--muted)";
       eq.textContent = "=";
-
-      container.append(whole, createStack(rem, den), eq, createStack(num, den));
+      container.append(whole, makeStack(absN % den, den), eq, makeStack(num, den));
     } else {
-      container.append(createStack(num, den));
+      container.append(makeStack(num, den));
     }
   }
 
   function runFractionCalculation() {
-    const rawValues = [
-      $("aNum").value.trim(),
-      $("aDen").value.trim(),
-      $("bNum").value.trim(),
-      $("bDen").value.trim()
-    ];
-
+    const rawValues = [$("aNum"), $("aDen"), $("bNum"), $("bDen")].map(el => el.value.trim());
     const resultEl = $("fractionResult");
     const metaEl = $("fractionMeta");
     const visualEl = $("fractionVisual");
@@ -1277,7 +1230,6 @@
       lastFractionDecimal = null;
       return;
     }
-
     if (b === 0 || d === 0) {
       visualEl.textContent = "";
       resultEl.classList.add("is-error");
@@ -1290,16 +1242,10 @@
 
     let n = 0;
     let den = 1;
-    if (op === "+") {
-      n = a * d + c * b;
-      den = b * d;
-    } else if (op === "-") {
-      n = a * d - c * b;
-      den = b * d;
-    } else if (op === "*") {
-      n = a * c;
-      den = b * d;
-    } else if (op === "/") {
+    if (op === "+") { n = a * d + c * b; den = b * d; }
+    else if (op === "-") { n = a * d - c * b; den = b * d; }
+    else if (op === "*") { n = a * c; den = b * d; }
+    else if (op === "/") {
       if (c === 0) {
         visualEl.textContent = "";
         resultEl.classList.add("is-error");
@@ -1323,40 +1269,310 @@
       return;
     }
 
-    if (den < 0) {
-      n = -n;
-      den = -den;
-    }
-
+    if (den < 0) { n = -n; den = -den; }
     const divisor = gcd(n, den);
     n /= divisor;
     den /= divisor;
 
-    const decimal = n / den;
-    lastFractionDecimal = decimal;
-
+    lastFractionDecimal = n / den;
     resultEl.classList.remove("is-error");
     renderFractionVisual(n, den);
     resultEl.textContent = den === 1 ? `${n}` : `${n} / ${den}`;
-
-    const decText = `Decimal: ${formatNumber(decimal)}`;
-    if (Math.abs(n) > den && den !== 1) {
-      const sign = n < 0 ? "−" : "";
-      const whole = Math.floor(Math.abs(n) / den);
-      const rem = Math.abs(n) % den;
-      metaEl.textContent = `Mixed: ${sign}${whole} ${rem}/${den}  ·  ${decText}`;
-    } else {
-      metaEl.textContent = decText;
-    }
-
+    const dec = `Decimal: ${formatNumber(lastFractionDecimal)}`;
+    metaEl.textContent = Math.abs(n) > den && den !== 1
+      ? `Mixed: ${n < 0 ? "−" : ""}${Math.floor(Math.abs(n) / den)} ${Math.abs(n) % den}/${den}  ·  ${dec}`
+      : dec;
     sendBtn.hidden = false;
   }
 
   /* ------------------------------------------------------------------------
-     Keyboard Support & Visual Key Press Flash
+     Percent & Discount Tool
+     ------------------------------------------------------------------------ */
+  function updatePctLabels() {
+    if (pctMode === "of") {
+      $("pctALabel").textContent = "Percent (%)";
+      $("pctMidLabel").textContent = "of";
+      $("pctBLabel").textContent = "Value (Y)";
+      $("pctOutLabel").textContent = "RESULT";
+    } else if (pctMode === "ratio") {
+      $("pctALabel").textContent = "Value (X)";
+      $("pctMidLabel").textContent = "of";
+      $("pctBLabel").textContent = "Total (Y)";
+      $("pctOutLabel").textContent = "PERCENTAGE";
+    } else {
+      $("pctALabel").textContent = "Discount (%)";
+      $("pctMidLabel").textContent = "off";
+      $("pctBLabel").textContent = "Price";
+      $("pctOutLabel").textContent = "FINAL PRICE";
+    }
+  }
+
+  function runPercentCalculation() {
+    const rawA = $("pctA").value.trim();
+    const rawB = $("pctB").value.trim();
+    const resEl = $("pctResult");
+    const metaEl = $("pctMeta");
+    const sendBtn = $("sendPctToCalcBtn");
+
+    if (rawA === "" || rawB === "") {
+      resEl.classList.add("is-error");
+      resEl.textContent = "Enter both values.";
+      metaEl.textContent = "";
+      sendBtn.hidden = true;
+      lastPctValue = null;
+      return;
+    }
+
+    const a = Number(rawA);
+    const b = Number(rawB);
+    if (!Number.isFinite(a) || !Number.isFinite(b)) {
+      resEl.classList.add("is-error");
+      resEl.textContent = "Enter valid numbers.";
+      metaEl.textContent = "";
+      sendBtn.hidden = true;
+      lastPctValue = null;
+      return;
+    }
+
+    resEl.classList.remove("is-error");
+    if (pctMode === "of") {
+      lastPctValue = (a / 100) * b;
+      resEl.textContent = formatNumber(lastPctValue);
+      metaEl.textContent = `${formatNumber(a)}% × ${formatNumber(b)} = ${formatNumber(lastPctValue)}`;
+    } else if (pctMode === "ratio") {
+      if (b === 0) {
+        resEl.classList.add("is-error");
+        resEl.textContent = "Total cannot be zero.";
+        metaEl.textContent = "";
+        sendBtn.hidden = true;
+        lastPctValue = null;
+        return;
+      }
+      lastPctValue = (a / b) * 100;
+      resEl.textContent = `${formatNumber(lastPctValue)}%`;
+      metaEl.textContent = `${formatNumber(a)} ÷ ${formatNumber(b)} × 100`;
+    } else {
+      const savedAmt = (a / 100) * b;
+      lastPctValue = b - savedAmt;
+      resEl.textContent = formatNumber(lastPctValue);
+      metaEl.textContent = `You save: ${formatNumber(savedAmt)} (${formatNumber(a)}% off ${formatNumber(b)})`;
+    }
+    sendBtn.hidden = false;
+  }
+
+  /* ------------------------------------------------------------------------
+     Wake Lock API (Keep Screen Awake)
+     ------------------------------------------------------------------------ */
+  async function syncWakeLock() {
+    if (!("wakeLock" in navigator)) return;
+    if (settings.wakeLock) {
+      try {
+        if (!wakeLockSentinel) {
+          wakeLockSentinel = await navigator.wakeLock.request("screen");
+          wakeLockSentinel.addEventListener("release", () => {
+            wakeLockSentinel = null;
+          });
+        }
+      } catch {
+        /* Browser may refuse wake lock in background */
+      }
+    } else if (wakeLockSentinel) {
+      try { await wakeLockSentinel.release(); } catch {}
+      wakeLockSentinel = null;
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     Navigation, Themes, Appearance & Modals
+     ------------------------------------------------------------------------ */
+  function applyCalcMode() {
+    const sci = settings.scientific;
+    $("scientificKeys").hidden = !sci;
+    $("sciModeBtn").classList.toggle("active", sci);
+    $("sciModeBtn").setAttribute("aria-pressed", String(sci));
+    $("stdModeBtn").classList.toggle("active", !sci);
+    $("stdModeBtn").setAttribute("aria-pressed", String(!sci));
+    document.querySelector(".memory-bar").classList.toggle("show-brackets", !sci);
+  }
+
+  function applyKeypadSize() {
+    document.body.dataset.keypadSize = settings.keypadSize;
+    $("keypadSizeSetting").value = settings.keypadSize;
+  }
+
+  function switchSideTab(tabName) {
+    document.querySelectorAll(".side-tab").forEach(btn => {
+      const match = btn.dataset.tab === tabName;
+      btn.classList.toggle("active", match);
+      btn.setAttribute("aria-selected", String(match));
+    });
+    document.querySelectorAll(".side-panel").forEach(panel => {
+      const match = panel.dataset.panel === tabName;
+      panel.hidden = !match;
+      panel.classList.toggle("active", match);
+    });
+  }
+
+  function switchView(viewName) {
+    document.querySelector(".workspace").dataset.activeView = viewName;
+    document.querySelectorAll(".mobile-tab").forEach(btn => {
+      const match = btn.dataset.view === viewName;
+      btn.classList.toggle("active", match);
+      btn.setAttribute("aria-pressed", String(match));
+    });
+    if (viewName !== "calculator") switchSideTab(viewName);
+  }
+
+  function updateThemeMeta() {
+    const meta = $("themeColorMeta");
+    if (!meta) return;
+    const pal = THEME_META_COLORS[currentTheme] || THEME_META_COLORS.midnight;
+    meta.setAttribute("content", settings.light ? pal.light : pal.dark);
+  }
+
+  function applyTheme(theme) {
+    if (!VALID_THEMES.includes(theme)) theme = "midnight";
+    currentTheme = theme;
+    document.body.dataset.theme = theme;
+    store.set(KEYS.theme, theme);
+    document.querySelectorAll("button[data-theme]").forEach(btn => {
+      const active = btn.dataset.theme === theme;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-pressed", String(active));
+    });
+    updateThemeMeta();
+  }
+
+  function applyAppearance() {
+    const light = Boolean(settings.light);
+    document.body.classList.toggle("light", light);
+    $("appearanceBtn").setAttribute("aria-label", light ? "Switch to dark mode" : "Switch to light mode");
+    $("darkModeBtn").classList.toggle("active", !light);
+    $("darkModeBtn").setAttribute("aria-pressed", String(!light));
+    $("lightModeBtn").classList.toggle("active", light);
+    $("lightModeBtn").setAttribute("aria-pressed", String(light));
+    updateThemeMeta();
+  }
+
+  function refreshAllNumbers() {
+    updateIndicators();
+    updatePreview();
+    if (!$("result").classList.contains("is-error") && Number.isFinite(currentResult)) {
+      showFinalResult(currentResult, false);
+    }
+    renderHistory();
+    runUnitConversion();
+    runFractionCalculation();
+    runPercentCalculation();
+  }
+
+  function saveSettings() {
+    store.set(KEYS.settings, settings);
+  }
+
+  function openSettings() {
+    closeInstallModal();
+    updateStorageSummary();
+    $("settingsBackdrop").hidden = false;
+    $("settingsDrawer").hidden = false;
+    $("settingsBtn").setAttribute("aria-expanded", "true");
+    $("closeSettingsBtn").focus();
+  }
+
+  function closeSettings() {
+    $("settingsBackdrop").hidden = true;
+    $("settingsDrawer").hidden = true;
+    $("settingsBtn").setAttribute("aria-expanded", "false");
+  }
+
+  function openInstallModal() {
+    closeSettings();
+    updateInstallUI();
+    $("installBackdrop").hidden = false;
+    $("installModal").hidden = false;
+    $("closeInstallBtn").focus();
+  }
+
+  function closeInstallModal() {
+    $("installBackdrop").hidden = true;
+    $("installModal").hidden = true;
+  }
+
+  function updateStorageSummary() {
+    const el = $("storageInfoText");
+    if (!el) return;
+    let bytes = 0;
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith("calculate-")) {
+          bytes += (k.length + (localStorage.getItem(k) || "").length) * 2;
+        }
+      }
+    } catch {}
+    const kb = (bytes / 1024).toFixed(1);
+    el.textContent = `v${APP_VERSION} · ${history.length} history · ${kb} KB local`;
+  }
+
+  function updateInstallUI() {
+    const standalone = window.matchMedia("(display-mode: standalone)").matches;
+    const badge = $("modalInstallState");
+    const actionBtn = $("modalInstallActionBtn");
+    const hint = $("modalInstallHint");
+    const topLabel = $("installBtnLabel");
+
+    if (standalone) {
+      badge.textContent = "Installed on this device";
+      actionBtn.hidden = true;
+      hint.textContent = "You are already running Calculate in standalone app mode.";
+      topLabel.textContent = "App Info";
+      $("pwaStatusText").textContent = "Running as an installed app.";
+    } else if (installPrompt) {
+      badge.textContent = "Ready for 1-click install";
+      actionBtn.hidden = false;
+      hint.textContent = "Click Install Now to add Calculate directly to your home screen or desktop.";
+      topLabel.textContent = "Install App";
+      $("pwaStatusText").textContent = "Ready to install on your device for offline use.";
+    } else {
+      badge.textContent = "Works offline after first visit";
+      actionBtn.hidden = true;
+      hint.textContent = "Follow the quick steps below for Android, iPhone/iPad, or Desktop.";
+      topLabel.textContent = "Install";
+      $("pwaStatusText").textContent = "Install Calculate for quick home screen access and offline use.";
+    }
+  }
+
+  async function triggerNativeInstall() {
+    if (!installPrompt) {
+      openInstallModal();
+      return;
+    }
+    installPrompt.prompt();
+    const choice = await installPrompt.userChoice;
+    if (choice.outcome === "accepted") {
+      showToast("Installing Calculate…");
+    }
+    installPrompt = null;
+    updateInstallUI();
+  }
+
+  function syncSettingsControls() {
+    $("soundSetting").checked = settings.sound;
+    $("vibrateSetting").checked = settings.vibrate;
+    $("separatorSetting").checked = settings.separator;
+    $("precisionSetting").value = String(settings.precision);
+    $("keypadSizeSetting").value = settings.keypadSize;
+    $("autoCopySetting").checked = settings.autoCopy;
+    $("saveHistorySetting").checked = settings.saveHistory;
+    $("restoreExprSetting").checked = settings.restoreExpr;
+    $("wakeLockSetting").checked = settings.wakeLock;
+  }
+
+  /* ------------------------------------------------------------------------
+     Keyboard Visual Flash
      ------------------------------------------------------------------------ */
   function flashKeyForInput(keyLabel) {
-    const selectorMap = {
+    const map = {
       "+": '[data-insert="+"]',
       "-": '[data-insert="−"]',
       "*": '[data-insert="×"]',
@@ -1366,11 +1582,11 @@
       Backspace: '[data-action="delete"]',
       Escape: '[data-action="clear"]'
     };
-    const sel = selectorMap[keyLabel] || `[data-insert="${CSS.escape ? CSS.escape(keyLabel) : keyLabel}"]`;
+    const sel = map[keyLabel] || `[data-insert="${CSS.escape ? CSS.escape(keyLabel) : keyLabel}"]`;
     const btn = document.querySelector(sel);
     if (!btn) return;
     btn.classList.add("is-pressed");
-    setTimeout(() => btn.classList.remove("is-pressed"), 110);
+    setTimeout(() => btn.classList.remove("is-pressed"), 100);
   }
 
   function isTypingInOtherControl(target) {
@@ -1380,79 +1596,73 @@
   }
 
   /* ------------------------------------------------------------------------
-     Event Wiring
+     Delegated Keypad & UI Event Wiring
      ------------------------------------------------------------------------ */
+  function handleKeypadClick(event) {
+    const btn = event.target.closest("button");
+    if (!btn) return;
+
+    if (btn.dataset.insert !== undefined) {
+      const val = btn.dataset.insert;
+      playTone(/[+−×÷^]/.test(val) ? "op" : "key");
+      insertAtCursor(val, true);
+      return;
+    }
+
+    const action = btn.dataset.action;
+    if (!action) return;
+
+    switch (action) {
+      case "clear": clearAll(); break;
+      case "delete": playTone("key"); deleteLastChar(); break;
+      case "calculate": performCalculation(); break;
+      case "sign": playTone("key"); toggleSign(); break;
+      case "second":
+        secondMode = !secondMode;
+        playTone("op");
+        applySecondMode();
+        break;
+      case "mc":
+      case "mr":
+      case "mplus":
+      case "mminus":
+      case "ans":
+        handleMemory(action);
+        break;
+    }
+  }
+
   function bindEvents() {
-    // Keypad insert buttons
-    document.querySelectorAll("[data-insert]").forEach(btn => {
-      btn.addEventListener("click", () => {
-        const val = btn.dataset.insert;
-        playTone(/[+−×÷^]/.test(val) ? "op" : "key");
-        insertAtCursor(val, true);
-      });
-    });
+    // Fast event delegation across all calculator button groups
+    $("scientificKeys").addEventListener("click", handleKeypadClick);
+    $("mainKeys").addEventListener("click", handleKeypadClick);
+    document.querySelector(".memory-bar").addEventListener("click", handleKeypadClick);
 
-    // Keypad action buttons
-    document.querySelectorAll("[data-action]").forEach(btn => {
-      btn.addEventListener("click", () => {
-        const action = btn.dataset.action;
-        switch (action) {
-          case "clear":
-            clearAll();
-            break;
-          case "delete":
-            playTone("key");
-            deleteLastChar();
-            break;
-          case "calculate":
-            performCalculation();
-            break;
-          case "sign":
-            playTone("key");
-            toggleSign();
-            break;
-          case "mc":
-          case "mr":
-          case "mplus":
-          case "mminus":
-          case "ans":
-            handleMemory(action);
-            break;
-        }
-      });
-    });
-
-    // Expression direct typing
     $("expression").addEventListener("input", () => {
       justCalculated = false;
       updatePreview();
     });
 
-    // Global smart keyboard support
+    // Global keyboard support
     document.addEventListener("keydown", event => {
-      // Escape closes settings drawer first
-      if (event.key === "Escape" && !$("settingsDrawer").hidden) {
-        event.preventDefault();
-        closeSettings();
-        return;
+      if (event.key === "Escape") {
+        if (!$("installModal").hidden) { event.preventDefault(); closeInstallModal(); return; }
+        if (!$("settingsDrawer").hidden) { event.preventDefault(); closeSettings(); return; }
       }
-
-      // Do not hijack keys when interacting with other inputs/selects or modifiers
       if (isTypingInOtherControl(event.target)) return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
-      if (!$("settingsDrawer").hidden) return;
+      if (!$("settingsDrawer").hidden || !$("installModal").hidden) return;
 
       const exprInput = $("expression");
-      const isFocusedOnExpr = document.activeElement === exprInput;
+      const focused = document.activeElement === exprInput;
       const key = event.key;
 
-      if (key === "Enter" || (key === "=" && !isFocusedOnExpr)) {
+      if (key === "Enter" || (key === "=" && !focused)) {
         event.preventDefault();
         flashKeyForInput("Enter");
         performCalculation();
         return;
       }
-
       if (key === "Escape") {
         event.preventDefault();
         flashKeyForInput("Escape");
@@ -1460,14 +1670,13 @@
         return;
       }
 
-      if (!isFocusedOnExpr) {
+      if (!focused) {
         if (key === "Backspace") {
           event.preventDefault();
           flashKeyForInput("Backspace");
           deleteLastChar();
           return;
         }
-
         if (/^[0-9.()+\-*/^%!]$/.test(key)) {
           event.preventDefault();
           const mapped = key === "*" ? "×" : key === "/" ? "÷" : key === "-" ? "−" : key;
@@ -1475,133 +1684,148 @@
           playTone(/[+\-*/^]/.test(key) ? "op" : "key");
           insertAtCursor(mapped, true);
         }
-      } else {
-        if (key === "=") {
-          event.preventDefault();
-          flashKeyForInput("Enter");
-          performCalculation();
-        } else if (/^[0-9.()+\-*/^%!]$/.test(key)) {
-          flashKeyForInput(key);
-        } else if (key === "Backspace") {
-          flashKeyForInput("Backspace");
-        }
+      } else if (key === "=") {
+        event.preventDefault();
+        flashKeyForInput("Enter");
+        performCalculation();
+      } else if (/^[0-9.()+\-*/^%!]$/.test(key)) {
+        flashKeyForInput(key);
+      } else if (key === "Backspace") {
+        flashKeyForInput("Backspace");
       }
     });
 
-    // Mode toggle (Scientific / Standard)
-    $("sciModeBtn").addEventListener("click", () => {
-      settings.scientific = true;
-      saveSettings();
-      applyCalcMode();
-    });
-    $("stdModeBtn").addEventListener("click", () => {
-      settings.scientific = false;
-      saveSettings();
-      applyCalcMode();
-    });
+    // Calculator mode toggle
+    $("sciModeBtn").addEventListener("click", () => { settings.scientific = true; saveSettings(); applyCalcMode(); });
+    $("stdModeBtn").addEventListener("click", () => { settings.scientific = false; saveSettings(); applyCalcMode(); });
 
-    // Angle mode toggle
-    const setAngleMode = mode => {
+    // Angle mode
+    const setAngle = mode => {
       settings.angleMode = mode;
       saveSettings();
       updateIndicators();
       updatePreview();
       setStatus(`Angle unit set to ${mode === "DEG" ? "Degrees" : "Radians"}.`);
     };
-    $("angleBtn").addEventListener("click", () => {
-      setAngleMode(settings.angleMode === "DEG" ? "RAD" : "DEG");
-    });
-    $("degSettingBtn").addEventListener("click", () => setAngleMode("DEG"));
-    $("radSettingBtn").addEventListener("click", () => setAngleMode("RAD"));
+    $("angleBtn").addEventListener("click", () => setAngle(settings.angleMode === "DEG" ? "RAD" : "DEG"));
+    $("degSettingBtn").addEventListener("click", () => setAngle("DEG"));
+    $("radSettingBtn").addEventListener("click", () => setAngle("RAD"));
 
-    // Copy Result
-    $("copyBtn").addEventListener("click", async () => {
-      const text = $("result").textContent;
+    // Number format (Std / Sci)
+    const setFmt = fmt => {
+      settings.numFormat = fmt;
+      saveSettings();
+      refreshAllNumbers();
+    };
+    $("fmtStdBtn").addEventListener("click", () => setFmt("std"));
+    $("fmtSciBtn").addEventListener("click", () => setFmt("sci"));
+
+    // Copy result
+    $("copyBtn").addEventListener("click", () => {
       if ($("result").classList.contains("is-error")) {
         showToast("Nothing valid to copy");
         return;
       }
-      try {
-        await navigator.clipboard.writeText(text);
-        showToast(`Copied ${text}`);
-        setStatus("Result copied to clipboard.");
-      } catch {
-        // Fallback for non-secure contexts
-        const temp = document.createElement("textarea");
-        temp.value = text;
-        temp.style.position = "fixed";
-        temp.style.opacity = "0";
-        document.body.append(temp);
-        temp.select();
-        try {
-          document.execCommand("copy");
-          showToast(`Copied ${text}`);
-        } catch {
-          showToast("Copy unavailable in this browser");
-        }
-        temp.remove();
-      }
+      copyText($("result").textContent, "Copied");
     });
 
-    // History clear
+    // History search, clear, export
+    $("historySearch").addEventListener("input", event => {
+      historyQuery = event.target.value;
+      renderHistory();
+    });
     $("historyClearBtn").addEventListener("click", () => {
       if (!history.length) return;
       history = [];
+      historyQuery = "";
+      $("historySearch").value = "";
       saveHistory();
       showToast("History cleared");
-      setStatus("History cleared.");
     });
+    $("historyExportBtn").addEventListener("click", exportHistory);
+    $("drawerExportBtn").addEventListener("click", exportHistory);
 
-    // Desktop side tabs
+    // Tabs & mobile nav
     document.querySelectorAll(".side-tab").forEach(btn => {
       btn.addEventListener("click", () => switchSideTab(btn.dataset.tab));
     });
-
-    // Mobile view tabs
     document.querySelectorAll(".mobile-tab").forEach(btn => {
       btn.addEventListener("click", () => switchView(btn.dataset.view));
     });
 
-    // Themes (header dots + settings swatch cards)
+    // Themes & appearance
     document.querySelectorAll("button[data-theme]").forEach(btn => {
       btn.addEventListener("click", () => {
         applyTheme(btn.dataset.theme);
         showToast(`${btn.dataset.theme.charAt(0).toUpperCase() + btn.dataset.theme.slice(1)} theme applied`);
       });
     });
+    const setLight = isLight => { settings.light = isLight; saveSettings(); applyAppearance(); };
+    $("appearanceBtn").addEventListener("click", () => setLight(!settings.light));
+    $("darkModeBtn").addEventListener("click", () => setLight(false));
+    $("lightModeBtn").addEventListener("click", () => setLight(true));
 
-    // Light / Dark appearance
-    const setLightMode = isLight => {
-      settings.light = isLight;
-      saveSettings();
-      applyAppearance();
-    };
-    $("appearanceBtn").addEventListener("click", () => setLightMode(!settings.light));
-    $("darkModeBtn").addEventListener("click", () => setLightMode(false));
-    $("lightModeBtn").addEventListener("click", () => setLightMode(true));
-
-    // Settings drawer
+    // Settings drawer & extra settings
     $("settingsBtn").addEventListener("click", openSettings);
     $("closeSettingsBtn").addEventListener("click", closeSettings);
     $("settingsBackdrop").addEventListener("click", closeSettings);
 
-    $("soundSetting").addEventListener("change", event => {
-      settings.sound = event.target.checked;
+    $("soundSetting").addEventListener("change", e => {
+      settings.sound = e.target.checked;
       saveSettings();
       if (settings.sound) playTone("equals");
     });
-
-    $("precisionSetting").addEventListener("change", event => {
-      settings.precision = Number(event.target.value);
+    $("vibrateSetting").addEventListener("change", e => {
+      settings.vibrate = e.target.checked;
       saveSettings();
-      updateIndicators();
-      updatePreview();
-      if (!$("result").classList.contains("is-error") && Number.isFinite(currentResult)) {
-        showFinalResult(currentResult, false);
+      if (settings.vibrate) triggerHaptic(20);
+    });
+    $("separatorSetting").addEventListener("change", e => {
+      settings.separator = e.target.checked;
+      saveSettings();
+      refreshAllNumbers();
+    });
+    $("precisionSetting").addEventListener("change", e => {
+      settings.precision = Number(e.target.value);
+      saveSettings();
+      refreshAllNumbers();
+    });
+    $("keypadSizeSetting").addEventListener("change", e => {
+      settings.keypadSize = e.target.value;
+      saveSettings();
+      applyKeypadSize();
+    });
+    $("autoCopySetting").addEventListener("change", e => {
+      settings.autoCopy = e.target.checked;
+      saveSettings();
+    });
+    $("saveHistorySetting").addEventListener("change", e => {
+      settings.saveHistory = e.target.checked;
+      saveSettings();
+    });
+    $("restoreExprSetting").addEventListener("change", e => {
+      settings.restoreExpr = e.target.checked;
+      saveSettings();
+      if (settings.restoreExpr) persistLastExpr();
+      else store.remove(KEYS.lastExpr);
+    });
+    $("wakeLockSetting").addEventListener("change", e => {
+      settings.wakeLock = e.target.checked;
+      saveSettings();
+      syncWakeLock();
+    });
+
+    $("checkUpdateBtn").addEventListener("click", async () => {
+      if (!swRegistration) {
+        showToast("Offline service not active yet");
+        return;
       }
-      renderHistory();
-      runUnitConversion();
-      runFractionCalculation();
+      try {
+        await swRegistration.update();
+        showToast(swRegistration.waiting ? "Update ready — refresh page" : `Up to date (v${APP_VERSION})`);
+      } catch {
+        showToast("Could not check for updates offline");
+      }
     });
 
     $("resetDataBtn").addEventListener("click", () => {
@@ -1609,36 +1833,48 @@
       memory = 0;
       lastAnswer = 0;
       currentResult = 0;
+      secondMode = false;
       store.remove(KEYS.memory);
       store.remove(KEYS.lastAnswer);
+      store.remove(KEYS.lastExpr);
       saveSettings();
+      syncSettingsControls();
       applyTheme("midnight");
       applyAppearance();
       applyCalcMode();
-      $("soundSetting").checked = settings.sound;
-      $("precisionSetting").value = String(settings.precision);
-      updateIndicators();
+      applyKeypadSize();
+      applySecondMode();
+      syncWakeLock();
       clearAll();
-      renderHistory();
-      runUnitConversion();
-      runFractionCalculation();
+      refreshAllNumbers();
+      updateStorageSummary();
       showToast("Settings & memory reset");
     });
 
-    // Unit Converter
-    document.querySelectorAll("#unitCategoryGroup .seg-btn").forEach(btn => {
-      btn.addEventListener("click", () => {
-        const cat = btn.dataset.category;
-        document.querySelectorAll("#unitCategoryGroup .seg-btn").forEach(b => {
-          const active = b.dataset.category === cat;
-          b.classList.toggle("active", active);
-          b.setAttribute("aria-pressed", String(active));
-        });
-        $("unitType").value = cat;
-        fillUnitOptions(cat);
-        runUnitConversion();
-      });
+    // Install & Features modal
+    $("installBtn").addEventListener("click", openInstallModal);
+    $("drawerInstallBtn").addEventListener("click", openInstallModal);
+    $("closeInstallBtn").addEventListener("click", closeInstallModal);
+    $("installBackdrop").addEventListener("click", closeInstallModal);
+    $("modalInstallActionBtn").addEventListener("click", triggerNativeInstall);
+
+    $("shareAppBtn").addEventListener("click", async () => {
+      if (navigator.share) {
+        try {
+          await navigator.share({
+            title: "Calculate — Smart Scientific Calculator",
+            text: "Try Calculate — fast, offline-ready scientific calculator with 5 themes, unit converter, fraction & percent tools.",
+            url: LIVE_URL
+          });
+          return;
+        } catch {
+          /* Fall back to copy link */
+        }
+      }
+      copyText(LIVE_URL, "Link copied");
     });
+
+    // Unit Converter
     $("unitType").addEventListener("change", () => {
       fillUnitOptions($("unitType").value);
       runUnitConversion();
@@ -1648,11 +1884,11 @@
     $("unitTo").addEventListener("change", runUnitConversion);
     $("convertBtn").addEventListener("click", runUnitConversion);
     $("swapUnitsBtn").addEventListener("click", () => {
-      const fromSel = $("unitFrom");
-      const toSel = $("unitTo");
-      const prevFrom = fromSel.value;
-      fromSel.value = toSel.value;
-      toSel.value = prevFrom;
+      const f = $("unitFrom");
+      const t = $("unitTo");
+      const prev = f.value;
+      f.value = t.value;
+      t.value = prev;
       runUnitConversion();
     });
     $("sendUnitToCalcBtn").addEventListener("click", () => {
@@ -1663,9 +1899,7 @@
     });
 
     // Fraction Calculator
-    ["aNum", "aDen", "bNum", "bDen"].forEach(id => {
-      $(id).addEventListener("input", runFractionCalculation);
-    });
+    ["aNum", "aDen", "bNum", "bDen"].forEach(id => $(id).addEventListener("input", runFractionCalculation));
     $("fractionOp").addEventListener("change", runFractionCalculation);
     $("fractionBtn").addEventListener("click", runFractionCalculation);
     $("sendFractionToCalcBtn").addEventListener("click", () => {
@@ -1675,110 +1909,116 @@
       showToast("Fraction decimal inserted");
     });
 
-    // PWA Install Prompt
-    const triggerInstall = async () => {
-      if (!installPrompt) {
-        showToast("Use your browser menu to Install App");
-        return;
-      }
-      installPrompt.prompt();
-      const choice = await installPrompt.userChoice;
-      if (choice.outcome === "accepted") {
-        $("pwaStatusText").textContent = "Installing Calculate on your device…";
-      }
-      installPrompt = null;
-      $("installBtn").hidden = true;
-      $("drawerInstallBtn").hidden = true;
-    };
+    // Percent & Discount Tool
+    $("pctModeGroup").addEventListener("click", event => {
+      const btn = event.target.closest("[data-pct-mode]");
+      if (!btn) return;
+      pctMode = btn.dataset.pctMode;
+      document.querySelectorAll("#pctModeGroup .seg-btn").forEach(b => {
+        const active = b === btn;
+        b.classList.toggle("active", active);
+        b.setAttribute("aria-pressed", String(active));
+      });
+      updatePctLabels();
+      runPercentCalculation();
+    });
+    $("pctA").addEventListener("input", runPercentCalculation);
+    $("pctB").addEventListener("input", runPercentCalculation);
+    $("sendPctToCalcBtn").addEventListener("click", () => {
+      if (lastPctValue === null) return;
+      switchView("calculator");
+      insertAtCursor(sanitizeForInsert(lastPctValue), true);
+      showToast("Value inserted");
+    });
 
+    // PWA Lifecycle Events
     window.addEventListener("beforeinstallprompt", event => {
       event.preventDefault();
       installPrompt = event;
-      $("installBtn").hidden = false;
-      $("drawerInstallBtn").hidden = false;
-      $("pwaStatusText").textContent = "Ready to install on your home screen for offline use.";
+      updateInstallUI();
     });
-
-    $("installBtn").addEventListener("click", triggerInstall);
-    $("drawerInstallBtn").addEventListener("click", triggerInstall);
-
     window.addEventListener("appinstalled", () => {
       installPrompt = null;
-      $("installBtn").hidden = true;
-      $("drawerInstallBtn").hidden = true;
-      $("pwaStatusText").textContent = "Calculate is installed on this device.";
+      updateInstallUI();
       showToast("Calculate installed!");
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && settings.wakeLock) syncWakeLock();
     });
   }
 
   /* ------------------------------------------------------------------------
-     Service Worker Registration (HTTPS & Localhost)
+     Service Worker Registration
      ------------------------------------------------------------------------ */
   function registerServiceWorker() {
     const isSecure =
       location.protocol === "https:" ||
       location.hostname === "localhost" ||
       location.hostname === "127.0.0.1";
-
     if (!("serviceWorker" in navigator) || !isSecure) return;
 
     window.addEventListener("load", () => {
       navigator.serviceWorker
         .register("./sw.js")
         .then(reg => {
+          swRegistration = reg;
           const markReady = () => {
             $("offlineBadge").hidden = false;
+            $("modalCacheState").textContent = "Offline Ready";
           };
-          if (reg.active) {
-            markReady();
-          } else if (reg.installing) {
+          if (reg.active) markReady();
+          else if (reg.installing) {
             reg.installing.addEventListener("statechange", e => {
               if (e.target.state === "activated") markReady();
             });
           }
-          // Keep service worker updated cleanly
           reg.addEventListener("updatefound", () => {
             const next = reg.installing;
             if (!next) return;
             next.addEventListener("statechange", () => {
               if (next.state === "installed" && navigator.serviceWorker.controller) {
-                showToast("App updated — refresh for latest version");
+                showToast("New version ready — refresh to update");
               }
             });
           });
         })
         .catch(() => {
-          /* Offline caching unavailable in this environment */
+          $("modalCacheState").textContent = "Online Mode";
         });
     });
   }
 
   /* ------------------------------------------------------------------------
-     Startup Initialization
+     Startup
      ------------------------------------------------------------------------ */
   function init() {
     $("year").textContent = String(new Date().getFullYear());
-    $("soundSetting").checked = settings.sound;
-    $("precisionSetting").value = String(settings.precision);
-
+    syncSettingsControls();
     applyTheme(currentTheme);
     applyAppearance();
     applyCalcMode();
+    applyKeypadSize();
+    applySecondMode();
+
+    if (settings.restoreExpr) {
+      const savedExpr = store.get(KEYS.lastExpr, "");
+      if (typeof savedExpr === "string" && savedExpr) $("expression").value = savedExpr;
+    }
+
     updateIndicators();
     renderHistory();
-
     fillUnitOptions("length");
     runUnitConversion();
     runFractionCalculation();
+    updatePctLabels();
+    runPercentCalculation();
     updatePreview();
+    updateStorageSummary();
+    updateInstallUI();
 
-    if (window.matchMedia("(display-mode: standalone)").matches) {
-      $("pwaStatusText").textContent = "Running as an installed app.";
-    }
-
+    if (settings.wakeLock) syncWakeLock();
     bindEvents();
     registerServiceWorker();
-    void activeTab;
   }
 
   init();

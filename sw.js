@@ -3,7 +3,7 @@
    Only caches same-origin application files; never caches external websites.
    ========================================================================== */
 
-const CACHE_VERSION = "calculate-v2.0.0";
+const CACHE_VERSION = "calculate-v2.1.0";
 const APP_ASSETS = [
   "./",
   "./index.html",
@@ -41,15 +41,13 @@ self.addEventListener("activate", event => {
 
 self.addEventListener("fetch", event => {
   const { request } = event;
-
-  // Only handle GET requests for our own origin
   if (request.method !== "GET") return;
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
   // Network-first for HTML navigation so updates arrive promptly online,
-  // with reliable cache fallback when offline.
+  // with fast cached fallback offline.
   if (request.mode === "navigate" || request.headers.get("accept")?.includes("text/html")) {
     event.respondWith(
       fetch(request)

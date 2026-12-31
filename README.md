@@ -38,9 +38,10 @@
 - Smart positive/negative toggle (`±`), brackets `(` `)`, clear all (`AC`), and single-character delete (`DEL`)
 - Trigonometric functions: `sin`, `cos`, `tan` with `DEG` / `RAD` angle switching
 - Logarithms & powers: `log` (base 10), `ln`, square root (`√`), square (`x²`), and exponentiation (`xʸ`)
+- **`2nd` Inverse Mode:** `sin⁻¹` (`asin`), `cos⁻¹` (`acos`), `tan⁻¹` (`atan`), `10ˣ`, `eˣ`, cube root (`∛`), `x³`, reciprocal (`1/x`), ceiling (`⌈x⌉`), and floor (`⌊x⌋`)
 - Extra functions & constants: factorial (`x!`), absolute value (`abs`), `π`, Euler's number (`e`), and `Ans`
 - Implicit multiplication support (for example: `2π`, `2sin(30)`, `(2+3)(4+5)`)
-- Safe error handling for division by zero, negative square roots, non-positive logarithms, undefined tangents, factorial overflow, and malformed expressions
+- Safe error handling for division by zero, negative square roots, inverse trig domain errors, non-positive logarithms, undefined tangents, factorial overflow, and malformed expressions
 - Switch smoothly between **Scientific** and **Standard** modes
 - Full keyboard support (`Enter`, `Backspace`, `Esc`, digits, operators, and brackets)
 
@@ -56,21 +57,29 @@
 
 ### Calculation History
 - Saves completed expressions, results, angle unit (`DEG`/`RAD`), and timestamps in `localStorage`
+- Instant **search bar** to filter past calculations and **Export (`.txt`)** download
 - Click any entry to reload its expression, or tap `Ans` to insert its result
 - Delete individual entries or clear all history
 - Persists across page refreshes
 
 ### Smart Tools
-- **Unit Converter**
+- **Unit Converter (7 Offline Categories)**
   - **Length:** Meter, Kilometer, Centimeter, Millimeter, Mile, Foot, Inch
   - **Weight:** Kilogram, Gram, Milligram, Pound, Ounce
   - **Temperature:** Celsius, Fahrenheit, Kelvin (with absolute zero validation)
+  - **Area:** Square Meter, Square Kilometer, Square Centimeter, Square Foot, Square Inch, Acre, Hectare
+  - **Data Storage:** Byte, Kilobyte, Megabyte, Gigabyte, Terabyte
+  - **Speed:** m/s, km/h, mph, knot
+  - **Time:** Second, Minute, Hour, Day, Week
   - Live conversion, unit swap button, conversion ratio hint, and **Use in Calculator** button
 - **Fraction Calculator**
   - Addition, subtraction, multiplication, and division
   - Automatic GCD simplification with visual stacked fraction display
   - Shows mixed number form (when improper) and decimal equivalent
   - Prevents empty fields, non-integer inputs, zero denominators, and division by zero
+- **Percent & Discount Calculator**
+  - Three instant modes: `% of Y`, `X is % of Y`, and `Discount` (final price + savings amount)
+  - **Use in Calculator** button to drop results right into the main display
 
 ### Five Premium Colour Themes & Appearance
 | Theme | Palette |
@@ -86,20 +95,19 @@
 
 ### Settings Panel
 - Slide-over settings drawer with:
-  - Dark / Light appearance switcher
-  - Visual swatch cards for all five colour themes
-  - Button sound ON/OFF (Web Audio API tactile tones)
-  - Decimal precision selector (`4`, `6`, `8`, `10`, or `12` digits)
-  - Default angle unit (`DEG` / `RAD`)
-  - Keyboard shortcuts reference
-  - One-click reset for settings and memory
+  - Dark / Light appearance switcher and visual swatch cards for all five colour themes
+  - Decimal precision (`4`, `6`, `8`, `10`, or `12` digits) and number format (**Standard** / **Scientific**)
+  - Angle unit (`DEG` / `RAD`), **Keypad Size** (`Compact` / `Normal` / `Large`), and **Thousands Separator** (`1,234,567.89`)
+  - **Button Sound** (Web Audio API), **Haptic Vibration**, and **Auto-Copy on Equals**
+  - **Save History**, **Restore Last Expression**, and **Keep Screen Awake** (Wake Lock API)
+  - Keyboard shortcuts reference, local storage summary, **Check Update**, **Export History**, and one-click reset
 
-### Progressive Web App (PWA) & Offline Support
+### Progressive Web App (PWA), Install Guide & Offline Support
 - Web App Manifest (`manifest.json`) configured for standalone home screen installation
 - Custom vector app icon (`icon.svg`) and PNG icons (`assets/icon-192.png`, `assets/icon-512.png`)
-- In-app **Install App** button when supported by the browser
-- Service Worker (`sw.js`) caches only same-origin application files (`index.html`, `style.css`, `script.js`, `manifest.json`, and app icons)
-- Safe cache versioning with automatic cleanup of outdated caches
+- In-app **Install App & Features** modal with live 1-click install prompt (when supported), step-by-step instructions for Android Chrome/Edge, iPhone/iPad Safari, and Desktop Chrome/Edge, Share/Copy Link, and a complete overview of real features
+- Non-blocking font loading, deferred script execution, and event delegation for fast load times
+- Service Worker (`sw.js`) caches only same-origin application files (`index.html`, `style.css`, `script.js`, `manifest.json`, and app icons) with automatic old-cache cleanup
 - Works offline after the first successful online visit
 
 ---

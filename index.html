@@ -4,12 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#09090f" id="themeColorMeta">
-  <meta name="description" content="Calculate is a modern, installable scientific calculator with live preview, memory functions, calculation history, unit converter, fraction calculator, five colour themes, and offline support.">
+  <meta name="description" content="Calculate is a fast, installable scientific calculator PWA with 2nd inverse functions, live preview, memory, searchable history, 7-category unit converter, fraction and percent tools, five themes, and offline support.">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Calculate">
   <meta property="og:title" content="Calculate — Smart Scientific Calculator">
-  <meta property="og:description" content="Fast, accurate, installable scientific calculator with unit converter, fraction calculator, history, and five themes.">
+  <meta property="og:description" content="Fast, accurate, installable scientific calculator with 2nd functions, unit converter, fraction &amp; percent tools, history, and five themes.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://ajeetnova.github.io/Calculator-/">
   <title>Calculate — Smart Scientific Calculator</title>
@@ -18,16 +18,18 @@
   <link rel="apple-touch-icon" href="assets/icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- Non-blocking font loading for instant first paint -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"></noscript>
   <link rel="stylesheet" href="style.css">
 </head>
-<body data-theme="midnight">
+<body data-theme="midnight" data-keypad-size="normal">
   <a class="skip-link" href="#expression">Skip to calculator</a>
 
   <header class="topbar">
     <a class="brand" href="./" aria-label="Calculate Home">
       <span class="brand-mark" aria-hidden="true">
-        <img src="icon.svg" alt="" width="38" height="38">
+        <img src="icon.svg" alt="" width="38" height="38" decoding="async">
       </span>
       <span class="brand-text">
         <span class="brand-name">Calculate</span>
@@ -54,13 +56,13 @@
         </svg>
       </button>
 
-      <button type="button" id="installBtn" class="pill-btn install-btn" hidden>
+      <button type="button" id="installBtn" class="pill-btn install-btn" aria-haspopup="dialog" aria-controls="installModal" title="Install app &amp; view features">
         <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
           <polyline points="7 10 12 15 17 10"></polyline>
           <line x1="12" y1="15" x2="12" y2="3"></line>
         </svg>
-        <span class="btn-label">Install App</span>
+        <span class="btn-label" id="installBtnLabel">Install</span>
       </button>
 
       <button type="button" id="settingsBtn" class="pill-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="settingsDrawer">
@@ -80,7 +82,8 @@
       History <span class="tab-badge" id="mobileHistoryBadge" hidden>0</span>
     </button>
     <button type="button" class="mobile-tab" data-view="converter" aria-pressed="false">Units</button>
-    <button type="button" class="mobile-tab" data-view="fractions" aria-pressed="false">Fractions</button>
+    <button type="button" class="mobile-tab" data-view="fractions" aria-pressed="false">Frac</button>
+    <button type="button" class="mobile-tab" data-view="percent" aria-pressed="false">%</button>
   </nav>
 
   <main class="workspace" data-active-view="calculator">
@@ -98,7 +101,7 @@
 
         <div class="calc-header-actions">
           <span id="offlineBadge" class="offline-badge" hidden title="Offline ready">
-            <span class="offline-dot" aria-hidden="true"></span>Offline ready
+            <span class="offline-dot" aria-hidden="true"></span>Offline
           </span>
           <button type="button" id="copyBtn" class="subtle-btn" title="Copy current result">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -115,6 +118,8 @@
         <div class="display-meta">
           <div class="display-badges">
             <span id="angleIndicator" class="meta-badge">DEG</span>
+            <span id="secondIndicator" class="meta-badge second-badge" hidden>2ND</span>
+            <span id="formatIndicator" class="meta-badge" hidden>SCI</span>
             <span id="memoryIndicator" class="meta-badge memory-badge" hidden title="Stored memory value">M: 0</span>
           </div>
           <span id="ansIndicator" class="meta-ans" hidden>Ans = 0</span>
@@ -135,7 +140,7 @@
         >
 
         <div class="preview-row" id="previewRow">
-          <span class="preview-label" id="previewLabel">PREVIEW</span>
+          <span class="preview-label" id="previewLabel">READY</span>
           <span id="preview" class="preview-value" aria-live="polite"></span>
         </div>
 
@@ -153,29 +158,29 @@
         <button type="button" class="mem-btn bracket-quick" data-insert=")" title="Close bracket" aria-label="Close bracket">)</button>
       </div>
 
-      <!-- Scientific Keys -->
+      <!-- Scientific Keys (supports 2nd inverse mode!) -->
       <div id="scientificKeys" class="sci-grid" role="group" aria-label="Scientific functions">
-        <button type="button" class="key key-sci" data-insert="sin(" title="Sine">sin</button>
-        <button type="button" class="key key-sci" data-insert="cos(" title="Cosine">cos</button>
-        <button type="button" class="key key-sci" data-insert="tan(" title="Tangent">tan</button>
-        <button type="button" class="key key-sci" data-insert="log(" title="Base-10 logarithm">log</button>
-        <button type="button" class="key key-sci" data-insert="ln(" title="Natural logarithm">ln</button>
+        <button type="button" class="key key-sci" data-primary-insert="sin(" data-primary-label="sin" data-alt-insert="asin(" data-alt-label="sin⁻¹" data-insert="sin(" title="Sine / Inverse Sine">sin</button>
+        <button type="button" class="key key-sci" data-primary-insert="cos(" data-primary-label="cos" data-alt-insert="acos(" data-alt-label="cos⁻¹" data-insert="cos(" title="Cosine / Inverse Cosine">cos</button>
+        <button type="button" class="key key-sci" data-primary-insert="tan(" data-primary-label="tan" data-alt-insert="atan(" data-alt-label="tan⁻¹" data-insert="tan(" title="Tangent / Inverse Tangent">tan</button>
+        <button type="button" class="key key-sci" data-primary-insert="log(" data-primary-label="log" data-alt-insert="10^(" data-alt-label="10ˣ" data-insert="log(" title="Log base 10 / 10 to power x">log</button>
+        <button type="button" class="key key-sci" data-primary-insert="ln(" data-primary-label="ln" data-alt-insert="exp(" data-alt-label="eˣ" data-insert="ln(" title="Natural log / e to power x">ln</button>
 
-        <button type="button" class="key key-sci" data-insert="sqrt(" title="Square root" aria-label="Square root">√</button>
-        <button type="button" class="key key-sci" data-insert="^2" title="Square" aria-label="Square">x²</button>
-        <button type="button" class="key key-sci" data-insert="^" title="Power" aria-label="Power">xʸ</button>
-        <button type="button" class="key key-sci" data-insert="!" title="Factorial" aria-label="Factorial">x!</button>
-        <button type="button" class="key key-sci" data-insert="abs(" title="Absolute value">abs</button>
+        <button type="button" class="key key-sci" data-primary-insert="sqrt(" data-primary-label="√" data-alt-insert="cbrt(" data-alt-label="∛" data-insert="sqrt(" title="Square root / Cube root" aria-label="Square root">√</button>
+        <button type="button" class="key key-sci" data-primary-insert="^2" data-primary-label="x²" data-alt-insert="^3" data-alt-label="x³" data-insert="^2" title="Square / Cube" aria-label="Square">x²</button>
+        <button type="button" class="key key-sci" data-primary-insert="^" data-primary-label="xʸ" data-alt-insert="^(-1)" data-alt-label="1/x" data-insert="^" title="Power / Reciprocal" aria-label="Power">xʸ</button>
+        <button type="button" class="key key-sci" data-primary-insert="!" data-primary-label="x!" data-alt-insert="ceil(" data-alt-label="⌈x⌉" data-insert="!" title="Factorial / Ceiling" aria-label="Factorial">x!</button>
+        <button type="button" class="key key-sci" data-primary-insert="abs(" data-primary-label="abs" data-alt-insert="floor(" data-alt-label="⌊x⌋" data-insert="abs(" title="Absolute value / Floor">abs</button>
 
         <button type="button" class="key key-sci" data-insert="(" title="Open bracket" aria-label="Open bracket">(</button>
         <button type="button" class="key key-sci" data-insert=")" title="Close bracket" aria-label="Close bracket">)</button>
         <button type="button" class="key key-sci" data-insert="π" title="Pi (3.14159…)" aria-label="Pi">π</button>
         <button type="button" class="key key-sci" data-insert="e" title="Euler's number (2.71828…)" aria-label="Euler's number">e</button>
-        <button type="button" class="key key-sci" data-action="sign" title="Toggle positive/negative sign" aria-label="Toggle sign">±</button>
+        <button type="button" class="key key-sci key-2nd" id="secondBtn" data-action="second" aria-pressed="false" title="Toggle inverse scientific functions">2nd</button>
       </div>
 
       <!-- Main Keypad -->
-      <div class="main-grid" role="group" aria-label="Number and operator keypad">
+      <div id="mainKeys" class="main-grid" role="group" aria-label="Number and operator keypad">
         <button type="button" class="key key-clear" data-action="clear" title="Clear all (Esc)">AC</button>
         <button type="button" class="key key-util" data-action="delete" title="Delete last character (Backspace)" aria-label="Delete last character">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -213,17 +218,20 @@
       </div>
     </section>
 
-    <!-- SIDE WORKSPACE: HISTORY / CONVERTER / FRACTIONS -->
+    <!-- SIDE WORKSPACE: HISTORY / CONVERTER / FRACTIONS / PERCENT -->
     <aside class="side-stage card" aria-label="History and smart tools">
       <div class="side-tabs" role="tablist" aria-label="Tool panels">
         <button type="button" class="side-tab active" role="tab" id="tabHistory" aria-selected="true" aria-controls="panelHistory" data-tab="history">
           History <span class="tab-badge" id="historyBadge" hidden>0</span>
         </button>
         <button type="button" class="side-tab" role="tab" id="tabConverter" aria-selected="false" aria-controls="panelConverter" data-tab="converter">
-          Converter
+          Units
         </button>
         <button type="button" class="side-tab" role="tab" id="tabFractions" aria-selected="false" aria-controls="panelFractions" data-tab="fractions">
           Fractions
+        </button>
+        <button type="button" class="side-tab" role="tab" id="tabPercent" aria-selected="false" aria-controls="panelPercent" data-tab="percent">
+          Percent
         </button>
       </div>
 
@@ -234,8 +242,20 @@
             <h2>History</h2>
             <p class="panel-sub">Click any entry to reuse it</p>
           </div>
-          <button type="button" id="historyClearBtn" class="subtle-btn danger-hover" title="Clear all calculation history">Clear all</button>
+          <div class="panel-header-btns">
+            <button type="button" id="historyExportBtn" class="subtle-btn" title="Export history as a text file">Export</button>
+            <button type="button" id="historyClearBtn" class="subtle-btn danger-hover" title="Clear all calculation history">Clear</button>
+          </div>
         </div>
+
+        <div class="search-wrap">
+          <svg class="icon search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input id="historySearch" class="search-input" type="search" placeholder="Search calculations..." autocomplete="off" aria-label="Search calculation history">
+        </div>
+
         <div id="historyList" class="history-list"></div>
       </section>
 
@@ -244,21 +264,22 @@
         <div class="panel-header">
           <div>
             <h2>Unit Converter</h2>
-            <p class="panel-sub">Length, weight &amp; temperature</p>
+            <p class="panel-sub">7 categories · 100% offline accurate</p>
           </div>
         </div>
 
-        <div class="segmented full-seg" role="group" aria-label="Conversion category" id="unitCategoryGroup">
-          <button type="button" class="seg-btn active" data-category="length" aria-pressed="true">Length</button>
-          <button type="button" class="seg-btn" data-category="weight" aria-pressed="false">Weight</button>
-          <button type="button" class="seg-btn" data-category="temperature" aria-pressed="false">Temp</button>
+        <div class="field-group">
+          <label for="unitType">Category</label>
+          <select id="unitType" aria-label="Unit category">
+            <option value="length">Length (m, km, cm, mm, mi, ft, in)</option>
+            <option value="weight">Weight (kg, g, mg, lb, oz)</option>
+            <option value="temperature">Temperature (°C, °F, K)</option>
+            <option value="area">Area (m², km², cm², ft², acre, ha)</option>
+            <option value="data">Data Storage (B, KB, MB, GB, TB)</option>
+            <option value="speed">Speed (m/s, km/h, mph, knot)</option>
+            <option value="time">Time (s, min, h, day, week)</option>
+          </select>
         </div>
-
-        <select id="unitType" class="sr-only" aria-label="Unit category">
-          <option value="length">Length</option>
-          <option value="weight">Weight</option>
-          <option value="temperature">Temperature</option>
-        </select>
 
         <div class="converter-form">
           <div class="field-group">
@@ -347,8 +368,117 @@
           <button type="button" id="sendFractionToCalcBtn" class="subtle-btn output-action">Use in Calculator</button>
         </div>
       </section>
+
+      <!-- PERCENT & DISCOUNT TOOL PANEL -->
+      <section id="panelPercent" class="side-panel" role="tabpanel" aria-labelledby="tabPercent" data-panel="percent" hidden>
+        <div class="panel-header">
+          <div>
+            <h2>Percent &amp; Discount</h2>
+            <p class="panel-sub">Quick everyday percentage calculations</p>
+          </div>
+        </div>
+
+        <div class="segmented full-seg" role="group" aria-label="Percentage mode" id="pctModeGroup">
+          <button type="button" class="seg-btn active" data-pct-mode="of" aria-pressed="true">% of Y</button>
+          <button type="button" class="seg-btn" data-pct-mode="ratio" aria-pressed="false">X is % of Y</button>
+          <button type="button" class="seg-btn" data-pct-mode="discount" aria-pressed="false">Discount</button>
+        </div>
+
+        <div class="converter-form">
+          <div class="unit-pair pct-pair">
+            <div class="field-group">
+              <label for="pctA" id="pctALabel">Percent (%)</label>
+              <input id="pctA" type="number" step="any" value="18" placeholder="e.g. 18">
+            </div>
+            <span class="pct-mid" id="pctMidLabel">of</span>
+            <div class="field-group">
+              <label for="pctB" id="pctBLabel">Value (Y)</label>
+              <input id="pctB" type="number" step="any" value="500" placeholder="e.g. 500">
+            </div>
+          </div>
+        </div>
+
+        <div class="tool-output" aria-live="polite">
+          <span class="output-label" id="pctOutLabel">RESULT</span>
+          <p id="pctResult" class="output-value">—</p>
+          <p id="pctMeta" class="output-meta"></p>
+          <button type="button" id="sendPctToCalcBtn" class="subtle-btn output-action">Use in Calculator</button>
+        </div>
+      </section>
     </aside>
   </main>
+
+  <!-- INSTALL APP & FEATURES MODAL -->
+  <div id="installBackdrop" class="drawer-backdrop" hidden></div>
+  <section id="installModal" class="install-modal" role="dialog" aria-modal="true" aria-labelledby="installModalTitle" hidden>
+    <div class="drawer-header">
+      <div class="modal-brand-row">
+        <img src="icon.svg" alt="" width="40" height="40" class="modal-icon">
+        <div>
+          <h2 id="installModalTitle">Install Calculate</h2>
+          <p class="panel-sub">Real Progressive Web App · v2.1.0</p>
+        </div>
+      </div>
+      <button type="button" id="closeInstallBtn" class="icon-btn" aria-label="Close install guide">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </button>
+    </div>
+
+    <div class="modal-body">
+      <div class="install-hero">
+        <span class="install-badge" id="modalInstallState">Works offline after first visit</span>
+        <p class="install-hero-text">
+          Install <strong>Calculate</strong> directly from your browser onto your phone, tablet, or desktop — no APK or app store required. Lightweight, instant launch, and automatic updates.
+        </p>
+        <div class="install-hero-actions">
+          <button type="button" id="modalInstallActionBtn" class="primary-btn" hidden>Install Now</button>
+          <button type="button" id="shareAppBtn" class="subtle-btn">Share / Copy Link</button>
+        </div>
+        <p class="install-hint" id="modalInstallHint">Choose your device below if the automatic install button is not shown by your browser.</p>
+      </div>
+
+      <div class="setting-section">
+        <span class="setting-section-title">HOW TO INSTALL ON YOUR DEVICE</span>
+        <div class="guide-grid">
+          <div class="guide-card">
+            <strong>Android (Chrome / Edge)</strong>
+            <p>Tap menu <b>⋮</b> → <b>Install app</b> or <b>Add to Home screen</b> → Confirm.</p>
+          </div>
+          <div class="guide-card">
+            <strong>iPhone / iPad (Safari)</strong>
+            <p>Tap <b>Share</b> icon → <b>Add to Home Screen</b> → <b>Add</b>.</p>
+          </div>
+          <div class="guide-card">
+            <strong>Desktop (Chrome / Edge)</strong>
+            <p>Click the <b>Install icon</b> in the right side of the address bar → <b>Install</b>.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="setting-section">
+        <span class="setting-section-title">WHAT'S INCLUDED — REAL FEATURES</span>
+        <ul class="feature-grid">
+          <li><strong>Scientific + 2nd Mode</strong><span>sin/cos/tan, inverse trig, log/ln, 10ˣ, eˣ, √, ∛, x², x³, xʸ, x!, 1/x, abs, floor, ceil.</span></li>
+          <li><strong>Safe &amp; Fast Engine</strong><span>Zero eval(), zero external JS frameworks, instant live preview, DEG/RAD switch.</span></li>
+          <li><strong>Smart Everyday Tools</strong><span>7-category Unit Converter, GCD Fraction Calculator, Percent &amp; Discount calculator.</span></li>
+          <li><strong>Memory &amp; History</strong><span>MC/MR/M+/M−/Ans plus searchable local history with one-tap reuse &amp; .txt export.</span></li>
+          <li><strong>5 Themes × Dark/Light</strong><span>Midnight, Ocean, Gold, Emerald &amp; Rose with full personalization settings.</span></li>
+          <li><strong>100% Offline &amp; Private</strong><span>Data stays on your device. No ads, no tracking, no login required.</span></li>
+        </ul>
+      </div>
+
+      <div class="install-meta-strip">
+        <span>Version <b>2.1.0</b></span>
+        <span>•</span>
+        <span id="modalCacheState">Offline Ready</span>
+        <span>•</span>
+        <span>Free &amp; Open Source</span>
+      </div>
+    </div>
+  </section>
 
   <!-- SETTINGS DRAWER -->
   <div id="settingsBackdrop" class="drawer-backdrop" hidden></div>
@@ -407,18 +537,7 @@
       </div>
 
       <div class="setting-section">
-        <span class="setting-section-title">PREFERENCES</span>
-
-        <label class="toggle-row" for="soundSetting">
-          <div>
-            <span class="setting-name">Button Sound</span>
-            <span class="setting-desc">Subtle tactile audio feedback on tap</span>
-          </div>
-          <span class="switch">
-            <input id="soundSetting" type="checkbox">
-            <span class="switch-track"></span>
-          </span>
-        </label>
+        <span class="setting-section-title">CALCULATOR &amp; DISPLAY</span>
 
         <div class="setting-row">
           <div>
@@ -436,14 +555,118 @@
 
         <div class="setting-row">
           <div>
+            <span class="setting-name">Number Format</span>
+            <span class="setting-desc">Standard or scientific notation</span>
+          </div>
+          <div class="segmented" role="group" aria-label="Number format">
+            <button type="button" class="seg-btn active" id="fmtStdBtn" aria-pressed="true">Std</button>
+            <button type="button" class="seg-btn" id="fmtSciBtn" aria-pressed="false">Sci</button>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div>
             <span class="setting-name">Angle Unit</span>
-            <span class="setting-desc">Used for sin, cos and tan</span>
+            <span class="setting-desc">Used for trig &amp; inverse trig</span>
           </div>
           <div class="segmented" role="group" aria-label="Default angle unit">
             <button type="button" class="seg-btn active" id="degSettingBtn" aria-pressed="true">DEG</button>
             <button type="button" class="seg-btn" id="radSettingBtn" aria-pressed="false">RAD</button>
           </div>
         </div>
+
+        <div class="setting-row">
+          <div>
+            <span class="setting-name">Keypad Size</span>
+            <span class="setting-desc">Adjust button height for comfort</span>
+          </div>
+          <select id="keypadSizeSetting" aria-label="Keypad size">
+            <option value="compact">Compact</option>
+            <option value="normal">Normal</option>
+            <option value="large">Large</option>
+          </select>
+        </div>
+
+        <label class="toggle-row" for="separatorSetting">
+          <div>
+            <span class="setting-name">Thousands Separator</span>
+            <span class="setting-desc">Show commas like 1,234,567.89</span>
+          </div>
+          <span class="switch">
+            <input id="separatorSetting" type="checkbox">
+            <span class="switch-track"></span>
+          </span>
+        </label>
+      </div>
+
+      <div class="setting-section">
+        <span class="setting-section-title">FEEDBACK &amp; WORKFLOW</span>
+
+        <label class="toggle-row" for="soundSetting">
+          <div>
+            <span class="setting-name">Button Sound</span>
+            <span class="setting-desc">Subtle tactile audio feedback on tap</span>
+          </div>
+          <span class="switch">
+            <input id="soundSetting" type="checkbox">
+            <span class="switch-track"></span>
+          </span>
+        </label>
+
+        <label class="toggle-row" for="vibrateSetting">
+          <div>
+            <span class="setting-name">Haptic Vibration</span>
+            <span class="setting-desc">Light tap pulse on supported phones</span>
+          </div>
+          <span class="switch">
+            <input id="vibrateSetting" type="checkbox">
+            <span class="switch-track"></span>
+          </span>
+        </label>
+
+        <label class="toggle-row" for="autoCopySetting">
+          <div>
+            <span class="setting-name">Auto-Copy on Equals</span>
+            <span class="setting-desc">Copy final answer when pressing =</span>
+          </div>
+          <span class="switch">
+            <input id="autoCopySetting" type="checkbox">
+            <span class="switch-track"></span>
+          </span>
+        </label>
+
+        <label class="toggle-row" for="saveHistorySetting">
+          <div>
+            <span class="setting-name">Save History</span>
+            <span class="setting-desc">Record completed calculations locally</span>
+          </div>
+          <span class="switch">
+            <input id="saveHistorySetting" type="checkbox">
+            <span class="switch-track"></span>
+          </span>
+        </label>
+
+        <label class="toggle-row" for="restoreExprSetting">
+          <div>
+            <span class="setting-name">Restore Last Expression</span>
+            <span class="setting-desc">Resume your expression after refresh</span>
+          </div>
+          <span class="switch">
+            <input id="restoreExprSetting" type="checkbox">
+            <span class="switch-track"></span>
+          </span>
+        </label>
+
+        <label class="toggle-row" for="wakeLockSetting">
+          <div>
+            <span class="setting-name">Keep Screen Awake</span>
+            <span class="setting-desc">Prevent screen dimming while open</span>
+          </div>
+          <span class="switch">
+            <input id="wakeLockSetting" type="checkbox">
+            <span class="switch-track"></span>
+          </span>
+        </label>
       </div>
 
       <div class="setting-section">
@@ -458,22 +681,27 @@
       </div>
 
       <div class="setting-section" id="pwaSettingSection">
-        <span class="setting-section-title">APP &amp; DATA</span>
+        <span class="setting-section-title">APP, INSTALL &amp; DATA</span>
         <p class="setting-desc" id="pwaStatusText">Install Calculate for quick home screen access and offline use.</p>
+        <p class="setting-desc storage-info" id="storageInfoText">Version 2.1.0</p>
         <div class="drawer-actions">
-          <button type="button" id="drawerInstallBtn" class="primary-btn" hidden>Install Calculate</button>
+          <button type="button" id="drawerInstallBtn" class="primary-btn">Install App &amp; View Features</button>
+          <div class="drawer-action-row">
+            <button type="button" id="checkUpdateBtn" class="subtle-btn">Check Update</button>
+            <button type="button" id="drawerExportBtn" class="subtle-btn">Export History</button>
+          </div>
           <button type="button" id="resetDataBtn" class="subtle-btn danger-hover">Reset Settings &amp; Memory</button>
         </div>
       </div>
     </div>
 
     <footer class="drawer-footer">
-      <strong>Calculate</strong> · Built by <a href="https://github.com/ajeetnova/Calculator-" target="_blank" rel="noopener noreferrer">Ajeet Vishwakarma</a> · © <span id="year"></span>
+      <strong>Calculate</strong> v2.1 · Built by <a href="https://github.com/ajeetnova/Calculator-" target="_blank" rel="noopener noreferrer">Ajeet Vishwakarma</a> · © <span id="year"></span>
     </footer>
   </aside>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="script.js"></script>
+  <script src="script.js" defer></script>
 </body>
 </html>
