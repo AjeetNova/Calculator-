@@ -1,217 +1,478 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#090d1b">
-  <meta name="description" content="Calculate - A modern scientific calculator with smart tools, themes and offline support.">
-  <title>Calculate | Smart Calculator</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#09090f" id="themeColorMeta">
+  <meta name="description" content="Calculate is a modern, installable scientific calculator with live preview, memory functions, calculation history, unit converter, fraction calculator, five colour themes, and offline support.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Calculate">
+  <meta property="og:title" content="Calculate — Smart Scientific Calculator">
+  <meta property="og:description" content="Fast, accurate, installable scientific calculator with unit converter, fraction calculator, history, and five themes.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://ajeetnova.github.io/Calculator-/">
+  <title>Calculate — Smart Scientific Calculator</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body data-theme="midnight">
+  <a class="skip-link" href="#expression">Skip to calculator</a>
+
   <header class="topbar">
-    <a class="brand" href="./">
-      <span class="brand-icon">∑</span>
-      <span>Calculate<small>SMART CALCULATOR</small></span>
+    <a class="brand" href="./" aria-label="Calculate Home">
+      <span class="brand-mark" aria-hidden="true">
+        <img src="icon.svg" alt="" width="38" height="38">
+      </span>
+      <span class="brand-text">
+        <span class="brand-name">Calculate</span>
+        <span class="brand-sub">SMART CALCULATOR</span>
+      </span>
     </a>
-    <div class="top-actions">
-      <button id="installBtn" class="small-btn" hidden>↓ Install</button>
-      <button id="settingsBtn" class="small-btn">⚙ Settings</button>
-    </div>
+
+    <nav class="top-actions" aria-label="App controls">
+      <div class="theme-dots" role="group" aria-label="Quick theme switcher">
+        <button type="button" class="theme-dot active" data-theme="midnight" title="Midnight — Black and Purple" aria-label="Midnight theme"></button>
+        <button type="button" class="theme-dot" data-theme="ocean" title="Ocean — Navy and Blue" aria-label="Ocean theme"></button>
+        <button type="button" class="theme-dot" data-theme="gold" title="Gold — Black and Gold" aria-label="Gold theme"></button>
+        <button type="button" class="theme-dot" data-theme="emerald" title="Emerald — Dark Green" aria-label="Emerald theme"></button>
+        <button type="button" class="theme-dot" data-theme="rose" title="Rose — Dark Pink" aria-label="Rose theme"></button>
+      </div>
+
+      <button type="button" id="appearanceBtn" class="icon-btn" title="Toggle light or dark mode" aria-label="Switch to light mode">
+        <svg class="icon icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4"></circle>
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+        </svg>
+        <svg class="icon icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+        </svg>
+      </button>
+
+      <button type="button" id="installBtn" class="pill-btn install-btn" hidden>
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="7 10 12 15 17 10"></polyline>
+          <line x1="12" y1="15" x2="12" y2="3"></line>
+        </svg>
+        <span class="btn-label">Install App</span>
+      </button>
+
+      <button type="button" id="settingsBtn" class="pill-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="settingsDrawer">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"></path>
+        </svg>
+        <span class="btn-label">Settings</span>
+      </button>
+    </nav>
   </header>
 
-  <main class="container">
-    <section class="panel">
-      <div class="section-heading">
-        <div>
-          <span class="eyebrow">PERSONALIZE</span>
-          <h2>Appearance</h2>
-        </div>
-        <button id="themeToggle" class="small-btn">☼ Light</button>
-      </div>
-      <div class="themes">
-        <button class="theme active" data-theme="midnight">Midnight</button>
-        <button class="theme" data-theme="ocean">Ocean</button>
-        <button class="theme" data-theme="gold">Gold</button>
-        <button class="theme" data-theme="emerald">Emerald</button>
-        <button class="theme" data-theme="rose">Rose</button>
-      </div>
-    </section>
+  <!-- Mobile / Tablet view navigation -->
+  <nav class="mobile-nav" aria-label="Workspace views">
+    <button type="button" class="mobile-tab active" data-view="calculator" aria-pressed="true">Calc</button>
+    <button type="button" class="mobile-tab" data-view="history" aria-pressed="false">
+      History <span class="tab-badge" id="mobileHistoryBadge" hidden>0</span>
+    </button>
+    <button type="button" class="mobile-tab" data-view="converter" aria-pressed="false">Units</button>
+    <button type="button" class="mobile-tab" data-view="fractions" aria-pressed="false">Fractions</button>
+  </nav>
 
-    <section class="calculator panel">
-      <div class="calc-top">
-        <div>
-          <span class="eyebrow">CALCULATOR</span>
-          <h1>Calculate</h1>
-        </div>
-        <div class="mode-actions">
-          <button id="modeBtn" class="small-btn">SCIENTIFIC</button>
-          <button id="angleBtn" class="small-btn">DEG</button>
-        </div>
-      </div>
-
-      <div class="display">
-        <label for="expression">Expression</label>
-        <input id="expression" type="text" placeholder="Enter calculation..." autocomplete="off" spellcheck="false">
-        <div class="preview-row">
-          <span>LIVE RESULT</span>
-          <strong id="preview">0</strong>
-        </div>
-        <output id="result" aria-live="polite">0</output>
-      </div>
-
-      <div class="memory-row">
-        <button data-action="mc">MC</button>
-        <button data-action="mr">MR</button>
-        <button data-action="mplus">M+</button>
-        <button data-action="mminus">M−</button>
-        <button data-action="ans">Ans</button>
-      </div>
-
-      <div id="scientificKeys" class="key-grid scientific">
-        <button data-insert="sin(">sin</button>
-        <button data-insert="cos(">cos</button>
-        <button data-insert="tan(">tan</button>
-        <button data-insert="log(">log</button>
-        <button data-insert="ln(">ln</button>
-        <button data-insert="sqrt(">√</button>
-        <button data-insert="^2">x²</button>
-        <button data-insert="^">xʸ</button>
-        <button data-insert="(">(</button>
-        <button data-insert=")">)</button>
-        <button data-insert="pi">π</button>
-        <button data-insert="e">e</button>
-        <button data-insert="!">x!</button>
-        <button data-insert="abs(">abs</button>
-        <button data-insert="%">%</button>
-      </div>
-
-      <div class="key-grid main-keys">
-        <button class="danger" data-action="clear">AC</button>
-        <button data-action="delete">DEL</button>
-        <button data-insert="%">%</button>
-        <button class="operator" data-insert="/">÷</button>
-
-        <button data-insert="7">7</button>
-        <button data-insert="8">8</button>
-        <button data-insert="9">9</button>
-        <button class="operator" data-insert="*">×</button>
-
-        <button data-insert="4">4</button>
-        <button data-insert="5">5</button>
-        <button data-insert="6">6</button>
-        <button class="operator" data-insert="-">−</button>
-
-        <button data-insert="1">1</button>
-        <button data-insert="2">2</button>
-        <button data-insert="3">3</button>
-        <button class="operator" data-insert="+">+</button>
-
-        <button data-action="sign">±</button>
-        <button data-insert="0">0</button>
-        <button data-insert=".">.</button>
-        <button class="equals" data-action="calculate">=</button>
-      </div>
-
-      <div class="utility-row">
-        <button id="copyBtn">▣ Copy Result</button>
-        <button id="historyClearBtn">Clear History</button>
-      </div>
-      <p id="status" class="status" aria-live="polite"></p>
-    </section>
-
-    <section class="panel">
-      <div class="section-heading">
-        <div>
-          <span class="eyebrow">YOUR CALCULATIONS</span>
-          <h2>History</h2>
-        </div>
-        <button id="historyClearBtn2" class="small-btn">Clear All</button>
-      </div>
-      <div id="historyList" class="history-list">
-        <p class="empty">No calculations yet.</p>
-      </div>
-    </section>
-
-    <section class="panel tools-panel">
-      <span class="eyebrow">EXTRA TOOLS</span>
-      <h2>Smart Tools</h2>
-
-      <div class="tool-card">
-        <h3>Unit Converter</h3>
-        <div class="tool-controls">
-          <select id="unitType">
-            <option value="length">Length</option>
-            <option value="weight">Weight</option>
-            <option value="temperature">Temperature</option>
-          </select>
-          <input id="unitValue" type="number" value="1" placeholder="Value">
-        </div>
-        <div class="tool-controls">
-          <select id="unitFrom"></select>
-          <span class="swap">→</span>
-          <select id="unitTo"></select>
-        </div>
-        <button id="convertBtn" class="primary-btn">Convert</button>
-        <p id="unitResult" class="tool-result">Result will appear here.</p>
-      </div>
-
-      <div class="tool-card">
-        <h3>Fraction Calculator</h3>
-        <div class="fraction-inputs">
-          <div class="fraction">
-            <input id="aNum" type="number" placeholder="Numerator">
-            <span>—</span>
-            <input id="aDen" type="number" placeholder="Denominator">
+  <main class="workspace" data-active-view="calculator">
+    <!-- PRIMARY CALCULATOR STAGE -->
+    <section class="calc-stage card" aria-label="Scientific Calculator">
+      <div class="calc-header">
+        <div class="calc-title-group">
+          <h1 class="sr-only">Calculate — Smart Scientific Calculator</h1>
+          <div class="segmented" role="group" aria-label="Calculator mode">
+            <button type="button" class="seg-btn active" id="sciModeBtn" aria-pressed="true">Scientific</button>
+            <button type="button" class="seg-btn" id="stdModeBtn" aria-pressed="false">Standard</button>
           </div>
-          <select id="fractionOp">
-            <option value="+">+</option>
-            <option value="-">−</option>
-            <option value="*">×</option>
-            <option value="/">÷</option>
-          </select>
-          <div class="fraction">
-            <input id="bNum" type="number" placeholder="Numerator">
-            <span>—</span>
-            <input id="bDen" type="number" placeholder="Denominator">
-          </div>
+          <button type="button" id="angleBtn" class="mode-chip" title="Switch angle unit between Degrees and Radians" aria-label="Angle unit: Degrees">DEG</button>
         </div>
-        <button id="fractionBtn" class="primary-btn">Calculate Fraction</button>
-        <p id="fractionResult" class="tool-result">Fraction result will appear here.</p>
+
+        <div class="calc-header-actions">
+          <span id="offlineBadge" class="offline-badge" hidden title="Offline ready">
+            <span class="offline-dot" aria-hidden="true"></span>Offline ready
+          </span>
+          <button type="button" id="copyBtn" class="subtle-btn" title="Copy current result">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+            </svg>
+            <span>Copy</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Display Screen -->
+      <div class="display" role="region" aria-label="Calculator display">
+        <div class="display-meta">
+          <div class="display-badges">
+            <span id="angleIndicator" class="meta-badge">DEG</span>
+            <span id="memoryIndicator" class="meta-badge memory-badge" hidden title="Stored memory value">M: 0</span>
+          </div>
+          <span id="ansIndicator" class="meta-ans" hidden>Ans = 0</span>
+        </div>
+
+        <label for="expression" class="sr-only">Mathematical expression</label>
+        <input
+          id="expression"
+          class="expression-input"
+          type="text"
+          inputmode="none"
+          placeholder="0"
+          autocomplete="off"
+          autocapitalize="off"
+          autocorrect="off"
+          spellcheck="false"
+          aria-describedby="previewRow"
+        >
+
+        <div class="preview-row" id="previewRow">
+          <span class="preview-label" id="previewLabel">PREVIEW</span>
+          <span id="preview" class="preview-value" aria-live="polite"></span>
+        </div>
+
+        <output id="result" class="result-output" for="expression" aria-live="polite">0</output>
+      </div>
+
+      <!-- Memory Row -->
+      <div class="memory-bar" role="group" aria-label="Memory functions">
+        <button type="button" class="mem-btn" data-action="mc" title="Memory Clear">MC</button>
+        <button type="button" class="mem-btn" data-action="mr" title="Memory Recall">MR</button>
+        <button type="button" class="mem-btn" data-action="mplus" title="Add to Memory">M+</button>
+        <button type="button" class="mem-btn" data-action="mminus" title="Subtract from Memory">M−</button>
+        <button type="button" class="mem-btn mem-ans" data-action="ans" title="Insert Previous Answer">Ans</button>
+        <button type="button" class="mem-btn bracket-quick" data-insert="(" title="Open bracket" aria-label="Open bracket">(</button>
+        <button type="button" class="mem-btn bracket-quick" data-insert=")" title="Close bracket" aria-label="Close bracket">)</button>
+      </div>
+
+      <!-- Scientific Keys -->
+      <div id="scientificKeys" class="sci-grid" role="group" aria-label="Scientific functions">
+        <button type="button" class="key key-sci" data-insert="sin(" title="Sine">sin</button>
+        <button type="button" class="key key-sci" data-insert="cos(" title="Cosine">cos</button>
+        <button type="button" class="key key-sci" data-insert="tan(" title="Tangent">tan</button>
+        <button type="button" class="key key-sci" data-insert="log(" title="Base-10 logarithm">log</button>
+        <button type="button" class="key key-sci" data-insert="ln(" title="Natural logarithm">ln</button>
+
+        <button type="button" class="key key-sci" data-insert="sqrt(" title="Square root" aria-label="Square root">√</button>
+        <button type="button" class="key key-sci" data-insert="^2" title="Square" aria-label="Square">x²</button>
+        <button type="button" class="key key-sci" data-insert="^" title="Power" aria-label="Power">xʸ</button>
+        <button type="button" class="key key-sci" data-insert="!" title="Factorial" aria-label="Factorial">x!</button>
+        <button type="button" class="key key-sci" data-insert="abs(" title="Absolute value">abs</button>
+
+        <button type="button" class="key key-sci" data-insert="(" title="Open bracket" aria-label="Open bracket">(</button>
+        <button type="button" class="key key-sci" data-insert=")" title="Close bracket" aria-label="Close bracket">)</button>
+        <button type="button" class="key key-sci" data-insert="π" title="Pi (3.14159…)" aria-label="Pi">π</button>
+        <button type="button" class="key key-sci" data-insert="e" title="Euler's number (2.71828…)" aria-label="Euler's number">e</button>
+        <button type="button" class="key key-sci" data-action="sign" title="Toggle positive/negative sign" aria-label="Toggle sign">±</button>
+      </div>
+
+      <!-- Main Keypad -->
+      <div class="main-grid" role="group" aria-label="Number and operator keypad">
+        <button type="button" class="key key-clear" data-action="clear" title="Clear all (Esc)">AC</button>
+        <button type="button" class="key key-util" data-action="delete" title="Delete last character (Backspace)" aria-label="Delete last character">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"></path>
+            <line x1="18" y1="9" x2="12" y2="15"></line>
+            <line x1="12" y1="9" x2="18" y2="15"></line>
+          </svg>
+        </button>
+        <button type="button" class="key key-util" data-insert="%" title="Percentage">%</button>
+        <button type="button" class="key key-op" data-insert="÷" title="Divide" aria-label="Divide">÷</button>
+
+        <button type="button" class="key key-num" data-insert="7">7</button>
+        <button type="button" class="key key-num" data-insert="8">8</button>
+        <button type="button" class="key key-num" data-insert="9">9</button>
+        <button type="button" class="key key-op" data-insert="×" title="Multiply" aria-label="Multiply">×</button>
+
+        <button type="button" class="key key-num" data-insert="4">4</button>
+        <button type="button" class="key key-num" data-insert="5">5</button>
+        <button type="button" class="key key-num" data-insert="6">6</button>
+        <button type="button" class="key key-op" data-insert="−" title="Subtract" aria-label="Subtract">−</button>
+
+        <button type="button" class="key key-num" data-insert="1">1</button>
+        <button type="button" class="key key-num" data-insert="2">2</button>
+        <button type="button" class="key key-num" data-insert="3">3</button>
+        <button type="button" class="key key-op" data-insert="+" title="Add" aria-label="Add">+</button>
+
+        <button type="button" class="key key-util" data-action="sign" title="Toggle positive/negative" aria-label="Positive negative toggle">±</button>
+        <button type="button" class="key key-num" data-insert="0">0</button>
+        <button type="button" class="key key-num" data-insert=".">.</button>
+        <button type="button" class="key key-eq" data-action="calculate" title="Equals (Enter)" aria-label="Equals">=</button>
+      </div>
+
+      <div class="status-line">
+        <p id="status" class="status-text" role="status" aria-live="polite"></p>
       </div>
     </section>
 
-    <section id="settingsPanel" class="panel" hidden>
-      <div class="section-heading">
-        <h2>Settings</h2>
-        <button id="closeSettings" class="small-btn">✕ Close</button>
+    <!-- SIDE WORKSPACE: HISTORY / CONVERTER / FRACTIONS -->
+    <aside class="side-stage card" aria-label="History and smart tools">
+      <div class="side-tabs" role="tablist" aria-label="Tool panels">
+        <button type="button" class="side-tab active" role="tab" id="tabHistory" aria-selected="true" aria-controls="panelHistory" data-tab="history">
+          History <span class="tab-badge" id="historyBadge" hidden>0</span>
+        </button>
+        <button type="button" class="side-tab" role="tab" id="tabConverter" aria-selected="false" aria-controls="panelConverter" data-tab="converter">
+          Converter
+        </button>
+        <button type="button" class="side-tab" role="tab" id="tabFractions" aria-selected="false" aria-controls="panelFractions" data-tab="fractions">
+          Fractions
+        </button>
       </div>
-      <label class="setting-row">
-        <span>Button Sound</span>
-        <input id="soundSetting" type="checkbox">
-      </label>
-      <label class="setting-row">
-        <span>Decimal Precision</span>
-        <select id="precisionSetting">
-          <option value="4">4 digits</option>
-          <option value="6">6 digits</option>
-          <option value="8">8 digits</option>
-          <option value="10">10 digits</option>
-          <option value="12">12 digits</option>
+
+      <!-- HISTORY PANEL -->
+      <section id="panelHistory" class="side-panel active" role="tabpanel" aria-labelledby="tabHistory" data-panel="history">
+        <div class="panel-header">
+          <div>
+            <h2>History</h2>
+            <p class="panel-sub">Click any entry to reuse it</p>
+          </div>
+          <button type="button" id="historyClearBtn" class="subtle-btn danger-hover" title="Clear all calculation history">Clear all</button>
+        </div>
+        <div id="historyList" class="history-list"></div>
+      </section>
+
+      <!-- UNIT CONVERTER PANEL -->
+      <section id="panelConverter" class="side-panel" role="tabpanel" aria-labelledby="tabConverter" data-panel="converter" hidden>
+        <div class="panel-header">
+          <div>
+            <h2>Unit Converter</h2>
+            <p class="panel-sub">Length, weight &amp; temperature</p>
+          </div>
+        </div>
+
+        <div class="segmented full-seg" role="group" aria-label="Conversion category" id="unitCategoryGroup">
+          <button type="button" class="seg-btn active" data-category="length" aria-pressed="true">Length</button>
+          <button type="button" class="seg-btn" data-category="weight" aria-pressed="false">Weight</button>
+          <button type="button" class="seg-btn" data-category="temperature" aria-pressed="false">Temp</button>
+        </div>
+
+        <select id="unitType" class="sr-only" aria-label="Unit category">
+          <option value="length">Length</option>
+          <option value="weight">Weight</option>
+          <option value="temperature">Temperature</option>
         </select>
-      </label>
-      <p class="muted">Settings are saved on this device.</p>
-    </section>
+
+        <div class="converter-form">
+          <div class="field-group">
+            <label for="unitValue">Value</label>
+            <input id="unitValue" type="number" step="any" value="1" placeholder="Enter value">
+          </div>
+
+          <div class="unit-pair">
+            <div class="field-group">
+              <label for="unitFrom">From</label>
+              <select id="unitFrom"></select>
+            </div>
+
+            <button type="button" id="swapUnitsBtn" class="swap-btn" title="Swap units" aria-label="Swap source and target units">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="17 1 21 5 17 9"></polyline>
+                <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
+                <polyline points="7 23 3 19 7 15"></polyline>
+                <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
+              </svg>
+            </button>
+
+            <div class="field-group">
+              <label for="unitTo">To</label>
+              <select id="unitTo"></select>
+            </div>
+          </div>
+
+          <button type="button" id="convertBtn" class="primary-btn">Convert</button>
+        </div>
+
+        <div class="tool-output" id="unitOutputBox" aria-live="polite">
+          <span class="output-label">CONVERTED RESULT</span>
+          <p id="unitResult" class="output-value">—</p>
+          <p id="unitFormula" class="output-meta"></p>
+          <button type="button" id="sendUnitToCalcBtn" class="subtle-btn output-action">Use in Calculator</button>
+        </div>
+      </section>
+
+      <!-- FRACTION CALCULATOR PANEL -->
+      <section id="panelFractions" class="side-panel" role="tabpanel" aria-labelledby="tabFractions" data-panel="fractions" hidden>
+        <div class="panel-header">
+          <div>
+            <h2>Fraction Calculator</h2>
+            <p class="panel-sub">Auto-simplified with decimal output</p>
+          </div>
+        </div>
+
+        <div class="fraction-form">
+          <div class="fraction-row">
+            <div class="fraction-stack">
+              <label for="aNum" class="sr-only">First numerator</label>
+              <input id="aNum" type="number" step="1" value="1" placeholder="Num">
+              <span class="frac-bar" aria-hidden="true"></span>
+              <label for="aDen" class="sr-only">First denominator</label>
+              <input id="aDen" type="number" step="1" value="2" placeholder="Den">
+            </div>
+
+            <div class="field-group op-select-wrap">
+              <label for="fractionOp" class="sr-only">Operation</label>
+              <select id="fractionOp" class="fraction-op">
+                <option value="+">+</option>
+                <option value="-">−</option>
+                <option value="*">×</option>
+                <option value="/">÷</option>
+              </select>
+            </div>
+
+            <div class="fraction-stack">
+              <label for="bNum" class="sr-only">Second numerator</label>
+              <input id="bNum" type="number" step="1" value="1" placeholder="Num">
+              <span class="frac-bar" aria-hidden="true"></span>
+              <label for="bDen" class="sr-only">Second denominator</label>
+              <input id="bDen" type="number" step="1" value="3" placeholder="Den">
+            </div>
+          </div>
+
+          <button type="button" id="fractionBtn" class="primary-btn">Calculate Fraction</button>
+        </div>
+
+        <div class="tool-output" id="fractionOutputBox" aria-live="polite">
+          <span class="output-label">SIMPLIFIED RESULT</span>
+          <div id="fractionVisual" class="fraction-visual"></div>
+          <p id="fractionResult" class="output-value">—</p>
+          <p id="fractionMeta" class="output-meta"></p>
+          <button type="button" id="sendFractionToCalcBtn" class="subtle-btn output-action">Use in Calculator</button>
+        </div>
+      </section>
+    </aside>
   </main>
 
-  <footer>
-    <strong>Calculate</strong>
-    <p>Smart calculations. Simple experience.</p>
-    <p>© <span id="year"></span> Calculate</p>
-  </footer>
+  <!-- SETTINGS DRAWER -->
+  <div id="settingsBackdrop" class="drawer-backdrop" hidden></div>
+  <aside id="settingsDrawer" class="settings-drawer" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" hidden>
+    <div class="drawer-header">
+      <div>
+        <h2 id="settingsTitle">Settings</h2>
+        <p class="panel-sub">Preferences are saved on this device</p>
+      </div>
+      <button type="button" id="closeSettingsBtn" class="icon-btn" aria-label="Close settings">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </button>
+    </div>
+
+    <div class="drawer-body">
+      <div class="setting-section">
+        <span class="setting-section-title">APPEARANCE</span>
+        <div class="segmented full-seg" role="group" aria-label="Light or dark appearance">
+          <button type="button" class="seg-btn active" id="darkModeBtn" aria-pressed="true">Dark</button>
+          <button type="button" class="seg-btn" id="lightModeBtn" aria-pressed="false">Light</button>
+        </div>
+      </div>
+
+      <div class="setting-section">
+        <span class="setting-section-title">COLOUR THEME</span>
+        <div class="theme-grid" role="group" aria-label="Select colour theme">
+          <button type="button" class="theme-card active" data-theme="midnight">
+            <span class="swatch swatch-midnight" aria-hidden="true"></span>
+            <span class="theme-card-name">Midnight</span>
+            <span class="theme-card-desc">Black &amp; Purple</span>
+          </button>
+          <button type="button" class="theme-card" data-theme="ocean">
+            <span class="swatch swatch-ocean" aria-hidden="true"></span>
+            <span class="theme-card-name">Ocean</span>
+            <span class="theme-card-desc">Navy &amp; Blue</span>
+          </button>
+          <button type="button" class="theme-card" data-theme="gold">
+            <span class="swatch swatch-gold" aria-hidden="true"></span>
+            <span class="theme-card-name">Gold</span>
+            <span class="theme-card-desc">Black &amp; Gold</span>
+          </button>
+          <button type="button" class="theme-card" data-theme="emerald">
+            <span class="swatch swatch-emerald" aria-hidden="true"></span>
+            <span class="theme-card-name">Emerald</span>
+            <span class="theme-card-desc">Dark Green</span>
+          </button>
+          <button type="button" class="theme-card" data-theme="rose">
+            <span class="swatch swatch-rose" aria-hidden="true"></span>
+            <span class="theme-card-name">Rose</span>
+            <span class="theme-card-desc">Dark Pink</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="setting-section">
+        <span class="setting-section-title">PREFERENCES</span>
+
+        <label class="toggle-row" for="soundSetting">
+          <div>
+            <span class="setting-name">Button Sound</span>
+            <span class="setting-desc">Subtle tactile audio feedback on tap</span>
+          </div>
+          <span class="switch">
+            <input id="soundSetting" type="checkbox">
+            <span class="switch-track"></span>
+          </span>
+        </label>
+
+        <div class="setting-row">
+          <div>
+            <span class="setting-name">Decimal Precision</span>
+            <span class="setting-desc">Maximum fractional digits displayed</span>
+          </div>
+          <select id="precisionSetting" aria-label="Decimal precision">
+            <option value="4">4 digits</option>
+            <option value="6">6 digits</option>
+            <option value="8">8 digits</option>
+            <option value="10">10 digits</option>
+            <option value="12">12 digits</option>
+          </select>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <span class="setting-name">Angle Unit</span>
+            <span class="setting-desc">Used for sin, cos and tan</span>
+          </div>
+          <div class="segmented" role="group" aria-label="Default angle unit">
+            <button type="button" class="seg-btn active" id="degSettingBtn" aria-pressed="true">DEG</button>
+            <button type="button" class="seg-btn" id="radSettingBtn" aria-pressed="false">RAD</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="setting-section">
+        <span class="setting-section-title">KEYBOARD SHORTCUTS</span>
+        <ul class="shortcuts-list">
+          <li><span>Calculate</span><kbd>Enter</kbd></li>
+          <li><span>Delete character</span><kbd>Backspace</kbd></li>
+          <li><span>Clear all</span><kbd>Esc</kbd></li>
+          <li><span>Operators</span><kbd>+ − * / ^ % !</kbd></li>
+          <li><span>Brackets</span><kbd>( )</kbd></li>
+        </ul>
+      </div>
+
+      <div class="setting-section" id="pwaSettingSection">
+        <span class="setting-section-title">APP &amp; DATA</span>
+        <p class="setting-desc" id="pwaStatusText">Install Calculate for quick home screen access and offline use.</p>
+        <div class="drawer-actions">
+          <button type="button" id="drawerInstallBtn" class="primary-btn" hidden>Install Calculate</button>
+          <button type="button" id="resetDataBtn" class="subtle-btn danger-hover">Reset Settings &amp; Memory</button>
+        </div>
+      </div>
+    </div>
+
+    <footer class="drawer-footer">
+      <strong>Calculate</strong> · Built by <a href="https://github.com/ajeetnova/Calculator-" target="_blank" rel="noopener noreferrer">Ajeet Vishwakarma</a> · © <span id="year"></span>
+    </footer>
+  </aside>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
   <script src="script.js"></script>
 </body>

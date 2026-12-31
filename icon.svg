@@ -1,30 +1,49 @@
-
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Calculate app icon">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#8b72ff"/>
-      <stop offset="100%" stop-color="#3826a8"/>
+    <linearGradient id="calcBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#19162e"/>
+      <stop offset="100%" stop-color="#09090f"/>
+    </linearGradient>
+    <linearGradient id="calcAccent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#9d77ff"/>
+      <stop offset="100%" stop-color="#6d3df5"/>
+    </linearGradient>
+    <linearGradient id="screenGlow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#221f3b"/>
+      <stop offset="100%" stop-color="#131124"/>
     </linearGradient>
   </defs>
-  <rect width="512" height="512" rx="110" fill="#090d1b"/>
-  <rect x="48" y="48" width="416" height="416" rx="90" fill="url(#bg)"/>
-  <rect x="130" y="100" width="252" height="95" rx="22" fill="#ffffff" opacity=".16"/>
-  <text x="256" y="165" text-anchor="middle"
-        font-size="66" font-family="Arial" font-weight="bold" fill="#fff">∑</text>
-  <g fill="#fff">
-    <rect x="130" y="225" width="68" height="68" rx="16" opacity=".9"/>
-    <rect x="222" y="225" width="68" height="68" rx="16" opacity=".9"/>
-    <rect x="314" y="225" width="68" height="68" rx="16" opacity=".9"/>
-    <rect x="130" y="317" width="68" height="68" rx="16" opacity=".9"/>
-    <rect x="222" y="317" width="68" height="68" rx="16" opacity=".9"/>
-    <rect x="314" y="317" width="68" height="68" rx="16" opacity=".9"/>
+
+  <!-- Full-bleed safe maskable base -->
+  <rect width="512" height="512" rx="112" fill="url(#calcBg)"/>
+  <rect x="44" y="44" width="424" height="424" rx="88" fill="none" stroke="#8b5cf6" stroke-opacity="0.28" stroke-width="6"/>
+
+  <!-- Calculator display -->
+  <rect x="108" y="96" width="296" height="106" rx="26" fill="url(#screenGlow)" stroke="#ffffff" stroke-opacity="0.1" stroke-width="3"/>
+  <text x="372" y="168" text-anchor="end" font-family="system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="66" font-weight="800" fill="#f4f3ff">∑</text>
+  <rect x="138" y="130" width="90" height="10" rx="5" fill="#8b5cf6" opacity="0.65"/>
+  <rect x="138" y="152" width="54" height="8" rx="4" fill="#9b97b8" opacity="0.4"/>
+
+  <!-- Top keypad row: + and - -->
+  <rect x="108" y="232" width="136" height="80" rx="22" fill="#23203b"/>
+  <g stroke="#f4f3ff" stroke-width="12" stroke-linecap="round">
+    <line x1="176" y1="254" x2="176" y2="290"/>
+    <line x1="158" y1="272" x2="194" y2="272"/>
   </g>
-  <g fill="#4932bd" font-family="Arial" font-size="43" font-weight="bold" text-anchor="middle">
-    <text x="164" y="272">7</text>
-    <text x="256" y="272">8</text>
-    <text x="348" y="272">9</text>
-    <text x="164" y="364">4</text>
-    <text x="256" y="364">5</text>
-    <text x="348" y="364">=</text>
+
+  <rect x="268" y="232" width="136" height="80" rx="22" fill="#23203b"/>
+  <line x1="318" y1="272" x2="354" y2="272" stroke="#f4f3ff" stroke-width="12" stroke-linecap="round"/>
+
+  <!-- Bottom keypad row: x and = -->
+  <rect x="108" y="334" width="136" height="80" rx="22" fill="#23203b"/>
+  <g stroke="#c4b5fd" stroke-width="12" stroke-linecap="round">
+    <line x1="162" y1="360" x2="190" y2="388"/>
+    <line x1="190" y1="360" x2="162" y2="388"/>
+  </g>
+
+  <rect x="268" y="334" width="136" height="80" rx="22" fill="url(#calcAccent)"/>
+  <g stroke="#ffffff" stroke-width="12" stroke-linecap="round">
+    <line x1="316" y1="363" x2="356" y2="363"/>
+    <line x1="316" y1="385" x2="356" y2="385"/>
   </g>
 </svg>
